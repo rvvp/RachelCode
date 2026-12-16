@@ -1,13 +1,12 @@
 {
   "schema": 1,
   "application": "catalog",
-  "base_commit": "fac1898f630191c347c7da24c4544446c2e8695f",
-  "repository_base_commit": "fac1898f630191c347c7da24c4544446c2e8695f",
+  "base_commit": "6a2f44d9b8504045a63aa4b42863782272c17394",
+  "repository_base_commit": "6a2f44d9b8504045a63aa4b42863782272c17394",
   "database_migration": false,
   "reviewed_paths": [
     "catalog_backend/document_library/routes.py",
-    "catalog_backend/document_library/test_library.py",
     "deploy/release-plan.json"
   ],
-  "reason": "Return size chart and inspection report action pages to their matching library home."
+  "reason": "Align size chart upload and search controls."
 }

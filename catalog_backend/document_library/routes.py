@@ -442,7 +442,7 @@ def upload(href, csrf, kind, replace=False):
                 'accept=".xlsx" aria-label="选择尺寸表文件" required></div>'
                 '<div class="library-size-actions"><button type="submit" class="library-size-upload">新增尺寸表</button>'
                 '<button type="button" id="library-update">批量更新尺寸表</button>'
-                f'<a class="pill" href="{href}&amp;action=size-template">下载尺寸表模板</a></div></form>'
+                f'<a href="{href}&amp;action=size-template">下载尺寸表模板</a></div></form>'
                 + batch.REVIEW)
     return (f'<form action="{href}&amp;action=upload" method="post" enctype="multipart/form-data">'
             f'<input type="hidden" name="csrf" value="{csrf}">{fields}'
@@ -543,10 +543,16 @@ def listing(conn, kind, href, where, params, query, selected, writer, csrf, show
       }}
       .library-search-actions button {{ grid-column: 2; }}
       .library-search-actions a {{ justify-self: end; }}
-      .library-size-actions {{
-        display:flex; gap:8px; align-items:center; justify-content:center; flex-wrap:wrap; margin:12px 0 16px;
+      .library-search-upload--paired {{ --library-action-width: max(20%, 9rem); }}
+      .library-search-upload--paired .library-search-actions {{
+        grid-template-columns: minmax(0, 1fr) var(--library-action-width) minmax(0, 1fr);
       }}
-      .library-size-actions button {{ width:9rem; height:48px; font-size:16px; padding:0 6px; }}
+      .library-size-actions {{
+        display: flex; gap: 8px; align-items: center; justify-content: center;
+        flex-wrap: wrap; margin: 12px 0 16px;
+      }}
+      .library-size-actions button {{ width: var(--library-action-width); }}
+      .library-size-actions a {{ margin-inline-start: auto; font-size: 12px; }}
       #library-review {{ width:min(480px,90vw); border:0; border-radius:18px; padding:24px; }}
       #library-review p {{ white-space:pre-line; max-height:50vh; overflow:auto; }}
       .library-report-file-pair {{
@@ -554,6 +560,7 @@ def listing(conn, kind, href, where, params, query, selected, writer, csrf, show
       }}
       .library-report-file-pair input {{ display: block; width: 100%; min-width: 0; }}
       .library-report-template-row {{ display: flex; justify-content: flex-end; margin: -4px 0 8px; }}
+      .library-size-actions button,
       .library-search-upload--paired .library-search-actions button {{
         height: 48px; font-size: 16px; padding: 0 8px; white-space: nowrap;
       }}
