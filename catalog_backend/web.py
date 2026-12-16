@@ -6034,6 +6034,14 @@ class CatalogApplication:
       flex-direction: column;
       min-height: calc(100vh - 190px);
     }}
+    .modules-home .modules-home-grid {{
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }}
+    @media (max-width: 600px) {{
+      .modules-home .modules-home-grid {{
+        grid-template-columns: minmax(0, 1fr);
+      }}
+    }}
     .modules-home-watermark {{
       position: relative;
       display: flex;
@@ -11666,7 +11674,7 @@ class CatalogApplication:
         """
         content = f"""
         <div class="modules-home">
-          <div class="detail-grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));">
+          <div class="detail-grid modules-home-grid">
             <article class="panel">
               <div class="eyebrow">Section 01</div>
               <h2>商品资料后台</h2>

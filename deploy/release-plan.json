@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "application": "catalog",
-  "base_commit": "d161a7d9c1d74a2b0c6d18826b4263e585f8f477",
-  "repository_base_commit": "d161a7d9c1d74a2b0c6d18826b4263e585f8f477",
+  "base_commit": "1b5bd8277bedc7e1dc4d87eddd03204901ad88f2",
+  "repository_base_commit": "1b5bd8277bedc7e1dc4d87eddd03204901ad88f2",
   "database_migration": false,
   "reviewed_paths": [
     "catalog_backend/web.py",
-    "catalog_backend/release.py",
+    "tests/test_app.py",
     "deploy/release-plan.json"
   ],
-  "reason": "Catalog-only document library addition. Existing business schemas and runtime dependencies are unchanged. A new private document database is initialized separately on first access. The shared catalog release helper adds the new module to Catalog source fingerprint coverage. No Planning or Replenishment restart."
+  "reason": "Catalog-only homepage layout change. Keep the first two cards on the first row and place the document library on the second row. No schema, dependency or other application changes."
 }
