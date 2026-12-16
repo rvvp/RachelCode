@@ -389,6 +389,11 @@ def listing(conn, kind, href, where, params, query, selected, writer, csrf, show
       .library-batch-tools #library-select {{
         width: auto; border: 0; box-shadow: none;
       }}
+      .library-list-summary {{ text-align: center; }}
+      .library-batch-downloads {{
+        display: flex; flex-wrap: wrap; justify-content: flex-end;
+        gap: 10px; margin-inline-start: auto;
+      }}
     </style>
     <section class="panel"><h1>{TITLE}</h1><div class="tools">{tabs}</div>
       <div class="library-search-upload{' library-search-upload--paired' if writer and kind == 'size' else ''}">
@@ -404,13 +409,15 @@ def listing(conn, kind, href, where, params, query, selected, writer, csrf, show
     </section>
     <section class="panel" style="margin-top:16px">
       <h2>{LABELS[kind]}列表</h2>
-      <p>共 {count} 条 · 第 {current} / {pages} 页</p>
+      <p class="library-list-summary">共 {count} 条 · 第 {current} / {pages} 页</p>
       {f'<p>未匹配款号：{ESC(missing)}</p>' if missing else ""}
       {hints}
       <div class="tools library-batch-tools">
         <button id="library-select" class="pill" type="button">勾选本页</button>
-        <a id="library-selected" class="pill" href="{href}&amp;action=export&amp;{filters}">下载勾选</a>
-        <a class="pill" href="{href}&amp;action=export&amp;{filters}">下载全部筛选结果</a>
+        <div class="library-batch-downloads">
+          <a id="library-selected" class="pill" href="{href}&amp;action=export&amp;{filters}">下载勾选</a>
+          <a class="pill" href="{href}&amp;action=export&amp;{filters}">下载全部筛选结果</a>
+        </div>
       </div>
       <div class="table-wrap"><table id="library-results"><thead><tr><th>选择</th>
         <th>{"款号" if kind == "size" else "报告编号或名称"}</th><th>{"类型" if kind == "size" else "关联数量"}</th>
