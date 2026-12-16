@@ -11,7 +11,7 @@ from urllib.parse import quote, urlencode
 
 from catalog_backend.concurrency import FileSlotPool, TaskCapacityError
 from openpyxl import Workbook
-from . import charts, store
+from . import aliases, charts, store
 
 
 URL = "/document-library"
@@ -199,10 +199,15 @@ def handle(app, environ, start, user, query, method):
                 return app.redirect(start, href)
 
             selected = codes(query.get("codes", ""))
+            conflicts = []
+            link_table = "links"
+            if kind == "size" and action not in {"original", "history-file", "manage"}:
+                conflicts = aliases.prepare(conn, app.db_path)
+                link_table = "size_links"
             conditions = ["r.kind=?", "r.active=1"]
             params = [kind]
             if selected:
-                conditions.append("EXISTS(SELECT 1 FROM links l WHERE l.record_id=r.id AND l.code IN (" +
+                conditions.append(f"EXISTS(SELECT 1 FROM {link_table} l WHERE l.record_id=r.id AND l.code IN (" +
                                   ",".join("?" for _ in selected) + "))")
                 params.extend(selected)
             if record_id:
@@ -242,30 +247,8 @@ def handle(app, environ, start, user, query, method):
                 if not writer or not record:
                     return page("当前账号没有维护权限。", "403 Forbidden")
                 return page(manage(conn, href, record, user, csrf))
-            if writer and kind == "size" and selected:
-                with closing(sqlite3.connect(Path(app.db_path).resolve().as_uri() + "?mode=ro",
-                                             uri=True, timeout=0.3)) as catalog:
-                    aliases = catalog.execute(
-                        "SELECT DISTINCT style_code, old_for_new FROM products WHERE lifecycle_status='active' "
-                        "AND style_code IN (" + ",".join("?" for _ in selected) + ")", selected,
-                    ).fetchall()
-                suggestions = []
-                for new, old in aliases:
-                    if not old or new.casefold() == str(old).strip().casefold():
-                        continue
-                    match = conn.execute(
-                        "SELECT r.id FROM records r JOIN links l ON l.record_id=r.id "
-                        "WHERE r.kind='size' AND r.active=1 AND l.code=? AND NOT EXISTS "
-                        "(SELECT 1 FROM links nl JOIN records nr ON nr.id=nl.record_id "
-                        "WHERE nr.kind='size' AND nr.active=1 AND nl.code=?)",
-                        (str(old).strip(), new),
-                    ).fetchone()
-                    if match:
-                        suggestions.append((new, old, match[0]))
-            else:
-                suggestions = []
             return page(listing(conn, kind, href, where, params, query, selected, writer, csrf,
-                                show_report=user["department"] != "DESIGN", suggestions=suggestions))
+                                show_report=user["department"] != "DESIGN", conflicts=conflicts))
     except (ValueError, OverflowError) as exc:
         return page(f'<section class="panel">{ESC(str(exc))} <a href="{href}">返回资料库</a></section>', "400 Bad Request")
     except (TaskCapacityError, sqlite3.OperationalError):
@@ -302,7 +285,7 @@ def download(conn, start, page, kind, rows, selected, action):
             data = conn.execute("SELECT content FROM files WHERE id=?", (row["file_id"],)).fetchone()[0]
             cached[row["file_id"]] = charts.blocks(charts.read(data))
         block = cached[row["file_id"]][row["source_code"].casefold()]
-        for code in store.codes_for(conn, row["id"]):
+        for code in aliases.codes_for(conn, row["id"]):
             if not selected or code.casefold() in selected:
                 entries.append((code, block))
                 if len(entries) > 200:
@@ -475,7 +458,7 @@ def manage(conn, href, record, user, csrf):
             f'<h3>历史记录</h3><ul>{"".join(history)}</ul></section>')
 
 
-def listing(conn, kind, href, where, params, query, selected, writer, csrf, show_report, suggestions):
+def listing(conn, kind, href, where, params, query, selected, writer, csrf, show_report, conflicts):
     count = conn.execute("SELECT COUNT(*) FROM records r WHERE " + where, params).fetchone()[0]
     pages = max(1, (count + 99) // 100)
     current = max(1, min(pages, int(query.get("page") or 1)))
@@ -483,21 +466,22 @@ def listing(conn, kind, href, where, params, query, selected, writer, csrf, show
                         [*params, (current - 1) * 100]).fetchall()
     filters = ESC(urlencode({"codes": query.get("codes", "")}))
     matches = set()
+    link_table = "size_links" if kind == "size" else "links"
     if selected:
         matches = {r[0].casefold() for r in conn.execute(
-            "SELECT l.code FROM links l JOIN records r ON r.id=l.record_id WHERE " + where, params)}
+            f"SELECT l.code FROM {link_table} l JOIN records r ON r.id=l.record_id WHERE " + where, params)}
     missing = "、".join(code for code in selected if code.casefold() not in matches)
+    requested = {code.upper() for code in selected}
     hints = "".join(
-        f'<p>{ESC(new)} 的老款号 {ESC(old)} 已有尺寸表。'
-        f'<a href="{href}&amp;action=manage&amp;id={record_id}">核对并添加关联</a></p>'
-        for new, old, record_id in suggestions
+        f'<p>老换新款号 {ESC("、".join(group))} 已有多份尺寸表，未自动合并，请核对。</p>'
+        for group in conflicts if writer and (not requested or requested.intersection(group))
     )
     items = []
     for row in rows:
         target = f'{href}&amp;id={row["id"]}'
-        links = store.codes_for(conn, row["id"])
-        visible = [code for code in links if not selected or code.casefold() in {s.casefold() for s in selected}]
-        preview = "chart-preview" if kind == "size" else "preview"
+        links = (aliases if kind == "size" else store).codes_for(conn, row["id"])
+        visible = [code for code in links if kind == "size" or not selected or code.upper() in requested]
+        preview = f"chart-preview&amp;{filters}" if kind == "size" else "preview"
         actions = f'<a href="{target}&amp;action={preview}">预览</a> <a href="{target}&amp;action=original">原件</a>'
         if kind == "size":
             actions += f' <a href="{target}&amp;action=export&amp;{filters}">平台 Excel</a>'

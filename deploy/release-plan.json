@@ -1,15 +1,14 @@
 {
   "schema": 1,
   "application": "catalog",
-  "base_commit": "8ff56770a6ebb797d314d071a10e77444f2728df",
-  "repository_base_commit": "8ff56770a6ebb797d314d071a10e77444f2728df",
+  "base_commit": "33c632f56a821a10e158402227b9c1c346c9cd58",
+  "repository_base_commit": "33c632f56a821a10e158402227b9c1c346c9cd58",
   "database_migration": false,
   "reviewed_paths": [
-    "catalog_backend/document_library/charts.py",
+    "catalog_backend/document_library/aliases.py",
     "catalog_backend/document_library/routes.py",
-    "catalog_backend/document_library/README.md",
     "catalog_backend/document_library/test_library.py",
     "deploy/release-plan.json"
   ],
-  "reason": "Catalog-only size chart parsing based on layout and style-code lookup without requiring type labels. No schema, dependency or other application changes."
+  "reason": "Catalog size charts derive aliases from read-only product relationships. No source data or schema changes."
 }

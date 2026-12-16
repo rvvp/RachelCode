@@ -1,6 +1,8 @@
 import hashlib
 import io
 import re
+import sqlite3
+from contextlib import closing
 import unittest
 from urllib.parse import urlencode
 
@@ -86,6 +88,44 @@ class LibraryRouteTests(unittest.TestCase):
             cookie=self.a, content_type="multipart/form-data; boundary=----WebKitFormBoundaryCatalogTest",
             body=self.fixture.build_multipart("document", name, data, extra_fields={"csrf": self.csrf, **fields}),
         )
+
+    def test_readonly_style_aliases(self):
+        from catalog_backend import db
+        old, new = "VTS334DRX0", "VYSA45DRA0"
+        with closing(sqlite3.connect(self.fixture.db_path)) as conn, conn:
+            conn.row_factory = sqlite3.Row
+            actor = conn.execute("SELECT id FROM users WHERE username='a_editor'").fetchone()[0]
+            for code, color, previous in [(old, "660", ""), (new, "770", old+"660"),
+                                          (new, "880", ""), ("NEXT", "001", new+"770")]:
+                db.create_product(conn, dict(style_code=code, style_color=code+color, old_for_new=previous), actor, "A")
+            before = conn.execute("SELECT * FROM products").fetchall()
+        book = charts.read(workbook())
+        book.active["B1"] = old
+        output = io.BytesIO()
+        book.save(output)
+        self.assertTrue(self.upload("size", "styles.xlsx", output.getvalue())["status"].startswith("302"))
+        path = "/document-library?kind=size&codes=" + new
+        result = self.request(path, cookie=self.b)["body"].decode()
+        self.assertIn(old, result)
+        self.assertIn("NEXT", result)
+        self.assertNotIn("未匹配款号", result)
+        data = self.request(path + "&action=export", cookie=self.b)["body"]
+        self.assertEqual(list(charts.blocks(charts.read(data))), [new.lower()])
+        self.upload("report", "old.pdf", b"%PDF-1.4\n%%EOF", codes=old)
+        self.assertNotIn(b"old.pdf", self.request(path.replace("size", "report"), cookie=self.b)["body"])
+        with closing(sqlite3.connect(self.fixture.db_path)) as conn, conn:
+            conn.row_factory = sqlite3.Row
+            self.assertEqual(before, conn.execute("SELECT * FROM products").fetchall())
+            conn.execute("UPDATE products SET old_for_new='' WHERE style_code=?", (new,))
+        self.assertNotIn(old, self.request(path, cookie=self.b)["body"].decode())
+        with closing(sqlite3.connect(self.fixture.db_path)) as conn, conn:
+            conn.execute("UPDATE products SET old_for_new=? WHERE style_color=?", (old+"660", new+"770"))
+        book.active["B1"] = new
+        book.active.delete_rows(11, 40)
+        output = io.BytesIO()
+        book.save(output)
+        self.assertTrue(self.upload("size", "new.xlsx", output.getvalue())["status"].startswith("302"))
+        self.assertIn("未自动合并", self.request(path, cookie=self.a)["body"].decode())
 
     def test_size_template_download(self):
         path = "/document-library?kind=size&action=size-template"
