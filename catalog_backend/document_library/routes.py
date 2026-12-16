@@ -321,7 +321,7 @@ def download(conn, start, page, kind, rows, selected, action):
                     value = "/"
                 values.append(f"<td>{ESC(str(value) if value is not None else '')}</td>")
             html_rows.append("<tr>" + "".join(values) + "</tr>")
-        return page(f'<section class="panel"><h2>{ESC(code)} · {ESC(chart_type)}</h2>'
+        return page(f'<section class="panel"><h2>{ESC(code)} · 尺寸表</h2>'
                     '<div class="table-wrap"><table>' + "".join(html_rows) + '</table></div></section>')
     return binary(start, charts.export(entries), "尺寸表.xlsx",
                   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
@@ -505,10 +505,10 @@ def listing(conn, kind, href, where, params, query, selected, writer, csrf, show
             actions += f' <a href="{target}&amp;action=manage">维护</a>'
         latest = conn.execute("SELECT actor,created_at FROM audit WHERE record_id=? ORDER BY id DESC LIMIT 1",
                               (row["id"],)).fetchone()
+        detail = ("" if kind == "size" else f'<td>{len(links)}</td>')
         items.append(f'<tr><td><input type="checkbox" value="{row["id"]}" aria-label="选择资料"></td>'
                      f'<td>{ESC(row["source_code"] if kind == "size" else row["title"])}</td>'
-                     f'<td>{ESC(row["chart_type"] or str(len(links)))}</td>'
-                     f'<td>{ESC("、".join(visible))}</td>'
+                     f'{detail}<td>{ESC("、".join(visible))}</td>'
                      f'<td>{ESC(latest["created_at"])} UTC · {ESC(latest["actor"])}</td><td>{actions}</td></tr>')
     tabs = f'<a class="pill" href="{URL}?kind=size">尺寸表</a>'
     if show_report:
@@ -590,9 +590,9 @@ def listing(conn, kind, href, where, params, query, selected, writer, csrf, show
         </div>
       </div>
       <div class="table-wrap"><table id="library-results"><thead><tr><th>选择</th>
-        <th>{"款号" if kind == "size" else "报告"}</th><th>{"类型" if kind == "size" else "关联数量"}</th>
+        <th>{"款号" if kind == "size" else "报告"}</th>{"" if kind == "size" else "<th>关联数量</th>"}
         <th>关联款号</th><th>更新时间 / 更新人</th><th>操作</th></tr></thead>
-        <tbody>{"".join(items) or '<tr><td colspan="6">暂无资料</td></tr>'}</tbody></table></div>
+        <tbody>{"".join(items) or '<tr><td colspan="5">暂无资料</td></tr>'}</tbody></table></div>
       <div class="tools">{pagination}</div>
       {f"<details><summary>已停用资料</summary><ul>{inactive}</ul></details>" if inactive else ""}
     </section>

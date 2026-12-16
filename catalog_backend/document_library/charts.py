@@ -33,12 +33,20 @@ def blocks(workbook):
         for row in range(1, sheet.max_row + 1):
             if sheet.cell(row, 1).value != "款号":
                 continue
-            kinds = [kind for col, kind in ((11, sheet.cell(row, 11).value),
-                     (16, sheet.cell(row, 16).value), (18, sheet.cell(row, 18).value))
-                     if kind in TYPES and col == TYPES[kind][0] + 1]
-            if len(kinds) != 1:
-                raise ValueError(f"第 {row} 行无法识别四种尺寸表类型。")
-            kind = kinds[0]
+            if sheet.cell(row + 1, 11).value == "尺码":
+                second_headers = [sheet.cell(row + 1, col).value for col in range(13, 18)]
+                if all(value is not None and str(value).strip() for value in second_headers):
+                    kind = "上装套装"
+                elif all(value is not None and str(value).strip() for value in second_headers[:3]) and not any(
+                    value is not None and str(value).strip() for value in second_headers[3:]
+                ):
+                    kind = "上下套装"
+                else:
+                    raise ValueError(f"第 {row} 行的第二组尺寸表表头不完整。")
+            else:
+                # Single-table layouts share the same workbook structure; their
+                # business label is optional because lookups use only the style code.
+                kind = "上装+连衣裙"
             width, groups, identifiers = TYPES[kind]
             style = str(sheet.cell(row, 2).value or "").strip()
             if not style or style.casefold() in result:

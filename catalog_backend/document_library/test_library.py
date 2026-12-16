@@ -22,6 +22,11 @@ def workbook():
             for i, size in enumerate(("F", "S", "M", "L", "XL", "2XL", "3XL"), 2):
                 sheet.cell(row + i, col - 1, size)
                 sheet.cell(row + i, col, "160/84A")
+        if kind in {"上装套装", "上下套装"}:
+            width = len(identifiers)
+            extra_columns = range(13, 18) if kind == "上装套装" else range(13, 16)
+            for col in extra_columns:
+                sheet.cell(row + 1, col, f"部位{col}")
         sheet.cell(row, width + 1, kind)
         for first, _ in ranges:
             sheet.cell(row + 2, first, 0)
@@ -51,6 +56,16 @@ class WorkbookTests(unittest.TestCase):
             self.assertIsNone(sheet.cell(row + 10, 1).value)
         self.assertEqual(len(result.active.merged_cells.ranges), 4)
         self.assertIsNone(charts.read(data).active["C5"].value)
+
+    def test_size_layout_detection_does_not_require_type_labels(self):
+        book = charts.read(workbook())
+        sheet = book.active
+        for row, marker_col in ((1, 11), (12, 11), (23, 18), (34, 16)):
+            sheet.cell(row, marker_col).value = None
+        detected = charts.blocks(book)
+        self.assertEqual(len(detected), 4)
+        self.assertEqual([value[1] for value in detected.values()],
+                         ["上装+连衣裙", "上装+连衣裙", "上装套装", "上下套装"])
 
 
 class LibraryRouteTests(unittest.TestCase):
@@ -94,7 +109,7 @@ class LibraryRouteTests(unittest.TestCase):
         self.assertTrue(result["status"].startswith("302"), result["status"])
         listing = self.request("/document-library?codes=TEST0&type=下装", cookie=self.a)["body"].decode()
         self.assertNotIn('name="type"', listing)
-        self.assertIn("<td>上装+连衣裙</td>", listing)
+        self.assertNotIn("<th>类型</th>", listing)
         self.assertIn('class="library-search-upload library-search-upload--paired"', listing)
         self.assertIn('class="library-size-upload">上传尺寸表', listing)
         self.assertLess(listing.index('name="document"'), listing.index('name="codes"'))

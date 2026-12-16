@@ -1,14 +1,15 @@
 {
   "schema": 1,
   "application": "catalog",
-  "base_commit": "a2cd6771a69d4af8a2837cac97af186399af688e",
-  "repository_base_commit": "a2cd6771a69d4af8a2837cac97af186399af688e",
+  "base_commit": "8ff56770a6ebb797d314d071a10e77444f2728df",
+  "repository_base_commit": "8ff56770a6ebb797d314d071a10e77444f2728df",
   "database_migration": false,
   "reviewed_paths": [
+    "catalog_backend/document_library/charts.py",
     "catalog_backend/document_library/routes.py",
     "catalog_backend/document_library/README.md",
     "catalog_backend/document_library/test_library.py",
     "deploy/release-plan.json"
   ],
-  "reason": "Catalog-only increase of report batch upload capacity. No schema, dependency or other application changes."
+  "reason": "Catalog-only size chart parsing based on layout and style-code lookup without requiring type labels. No schema, dependency or other application changes."
 }
