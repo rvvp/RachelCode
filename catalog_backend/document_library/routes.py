@@ -51,7 +51,8 @@ def binary(start, data, name, content_type, inline=False):
 
 def handle(app, environ, start, user, query, method):
     def page(body, status="200 OK"):
-        return app.html_response(start, app.page(TITLE, body, user, back_href="/modules"), status)
+        back_href = f"{URL}?kind={query.get('kind', 'size')}"
+        return app.html_response(start, app.page(TITLE, body, user, back_href=back_href), status)
 
     if not allowed(user):
         return page('<section class="panel">当前账号无权访问资料库。</section>', "403 Forbidden")

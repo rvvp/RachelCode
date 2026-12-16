@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "application": "catalog",
-  "base_commit": "e0ce66406640851c8ca9aaa8d1db695f9c22350d",
-  "repository_base_commit": "e0ce66406640851c8ca9aaa8d1db695f9c22350d",
+  "base_commit": "fac1898f630191c347c7da24c4544446c2e8695f",
+  "repository_base_commit": "fac1898f630191c347c7da24c4544446c2e8695f",
   "database_migration": false,
   "reviewed_paths": [
     "catalog_backend/document_library/routes.py",
     "catalog_backend/document_library/test_library.py",
     "deploy/release-plan.json"
   ],
-  "reason": "Restore document library administrator access and shorten Excel label."
+  "reason": "Return size chart and inspection report action pages to their matching library home."
 }
