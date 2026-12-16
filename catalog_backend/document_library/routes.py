@@ -440,8 +440,9 @@ def upload(href, csrf, kind, replace=False):
                 f'<input type="hidden" name="csrf" value="{csrf}">'
                 '<div class="library-file-row"><input type="file" name="document" '
                 'accept=".xlsx" aria-label="选择尺寸表文件" required></div>'
-                '<div class="library-size-actions"><button type="submit" class="library-size-upload">新增尺寸表</button>'
-                '<button type="button" id="library-update">批量更新尺寸表</button>'
+                '<div class="library-size-actions"><div class="library-size-buttons">'
+                '<button type="submit" class="library-size-upload">新增尺寸表</button>'
+                '<button type="button" id="library-update">批量更新尺寸表</button></div>'
                 f'<a href="{href}&amp;action=size-template">下载尺寸表模板</a></div></form>'
                 + batch.REVIEW)
     return (f'<form action="{href}&amp;action=upload" method="post" enctype="multipart/form-data">'
@@ -548,11 +549,18 @@ def listing(conn, kind, href, where, params, query, selected, writer, csrf, show
         grid-template-columns: minmax(0, 1fr) var(--library-action-width) minmax(0, 1fr);
       }}
       .library-size-actions {{
-        display: flex; gap: 8px; align-items: center; justify-content: center;
-        flex-wrap: wrap; margin: 12px 0 16px;
+        display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+        gap: 8px; align-items: center; margin: 12px 0 16px;
       }}
-      .library-size-actions button {{ width: var(--library-action-width); }}
-      .library-size-actions a {{ margin-inline-start: auto; font-size: 12px; }}
+      .library-size-buttons {{ grid-column: 2; display: flex; gap: 8px; }}
+      .library-size-actions button {{ width: 9rem; }}
+      .library-size-actions a {{ justify-self: end; white-space: nowrap; }}
+      .library-size-actions a,
+      .library-search-upload--paired .library-search-actions a {{ font-size: 14px; }}
+      @media (max-width: 1200px) {{
+        .library-size-actions {{ grid-template-columns: minmax(0, 1fr); }}
+        .library-size-buttons {{ grid-column: 1; justify-content: center; flex-wrap: wrap; }}
+      }}
       #library-review {{ width:min(480px,90vw); border:0; border-radius:18px; padding:24px; }}
       #library-review p {{ white-space:pre-line; max-height:50vh; overflow:auto; }}
       .library-report-file-pair {{
