@@ -115,20 +115,34 @@ class LibraryRouteTests(unittest.TestCase):
         self.assertEqual(set(charts.blocks(charts.read(response["body"]))), {"new0", "test1"})
         self.assertEqual(self.request("/api/products", cookie=self.a)["body"], before)
 
-    def test_report_batch_links_by_file_and_rolls_back_invalid_batch(self):
+    def test_report_batch_requires_mapping_and_links_by_file(self):
         page = self.request("/document-library?kind=report", cookie=self.a)["body"]
         self.assertIn(b'accept=".pdf" multiple', page)
+        self.assertIn(b'class="library-report-file-pair"', page)
+        self.assertLess(page.index(b'id="library-report-upload"'), page.index(b'<form action="/document-library"'))
+        self.assertIn('class="library-search-actions"><button type="submit" disabled>确认上传</button>'.encode(),
+                      page)
         boundary = "----WebKitFormBoundaryCatalogTest"
 
-        def submit(last_code):
-            fields = {"csrf": self.csrf, "batch": "1", "codes_0": "A001 A002",
-                      "codes_1": "A001", "codes_2": last_code}
-            parts = [self.fixture.build_multipart("document", name, data, extra_fields=fields if not i else None)
-                     for i, (name, data) in enumerate((
-                         ("A001面料报告.pdf", b"%PDF-1.4\nFabric\n%%EOF"),
-                         ("A001里料报告.pdf", b"%PDF-1.4\nLining\n%%EOF"),
-                         ("B538.pdf", b"%PDF-1.4\nB538\n%%EOF"),
-                     ))]
+        documents = (("A001面料报告.pdf", b"%PDF-1.4\nFabric\n%%EOF"),
+                     ("A001里料报告.pdf", b"%PDF-1.4\nLining\n%%EOF"),
+                     ("B538.pdf", b"%PDF-1.4\nB538\n%%EOF"))
+
+        def submit(with_mapping):
+            fields = {"csrf": self.csrf, "batch": "1"}
+            parts = [self.fixture.build_multipart("document", name, data,
+                                                   extra_fields=fields if not i else None)
+                     for i, (name, data) in enumerate(documents)]
+            if with_mapping:
+                book = Workbook()
+                sheet = book.active
+                sheet.append(["PDF 文件名", "适用款号"])
+                sheet.append([documents[0][0], "A001 A002"])
+                sheet.append([documents[1][0], "A001"])
+                sheet.append([documents[2][0], "B538"])
+                output = io.BytesIO()
+                book.save(output)
+                parts.append(self.fixture.build_multipart("mapping", "mapping.xlsx", output.getvalue()))
             end = f"--{boundary}--\r\n".encode()
             body = b"".join(part.removesuffix(end) for part in parts) + end
             return self.request("/document-library?kind=report&action=upload", method="POST", cookie=self.a,
@@ -138,9 +152,9 @@ class LibraryRouteTests(unittest.TestCase):
         def results(code):
             return self.request(f"/document-library?kind=report&codes={code}", cookie=self.b)["body"].decode()
 
-        self.assertTrue(submit("")["status"].startswith("400"))
+        self.assertTrue(submit(False)["status"].startswith("400"))
         self.assertNotIn("A001面料报告.pdf", results("A001"))
-        self.assertTrue(submit("B538")["status"].startswith("302"))
+        self.assertTrue(submit(True)["status"].startswith("302"))
         self.assertIn("A001面料报告.pdf", results("A001"))
         self.assertIn("A001里料报告.pdf", results("A001"))
         self.assertNotIn("A001里料报告.pdf", results("A002"))
@@ -159,6 +173,8 @@ class LibraryRouteTests(unittest.TestCase):
         design = self.fixture.login("library_design", "demo123")
         self.assertTrue(self.request(path, cookie=design)["status"].startswith("403"))
         self.assertNotIn(b"kind=report", self.request("/document-library", cookie=design)["body"])
+        readonly_report = self.request("/document-library?kind=report", cookie=self.b)["body"]
+        self.assertNotIn(b'id="library-report-upload"', readonly_report)
 
     def test_report_batch_excel_mapping_matches_full_file_name(self):
         boundary = "----WebKitFormBoundaryCatalogTest"

@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "application": "catalog",
-  "base_commit": "8605f424e21957ba609ed7548e7a2f9ea52caaef",
-  "repository_base_commit": "8605f424e21957ba609ed7548e7a2f9ea52caaef",
+  "base_commit": "df06b53545f5c13b9bf52b0158588070a647322e",
+  "repository_base_commit": "df06b53545f5c13b9bf52b0158588070a647322e",
   "database_migration": false,
   "reviewed_paths": [
     "catalog_backend/document_library/routes.py",
     "catalog_backend/document_library/test_library.py",
     "deploy/release-plan.json"
   ],
-  "reason": "Catalog-only batch PDF upload with Excel style-code mapping. No schema, dependency or other application changes."
+  "reason": "Catalog-only report upload form layout. No schema, dependency or other application changes."
 }

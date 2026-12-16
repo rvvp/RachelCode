@@ -146,13 +146,15 @@ def handle(app, environ, start, user, query, method):
                         names = [Path(doc.filename.replace("\\", "/")).name for doc in documents]
                         mapping_file = files.get("mapping")
                         mapping = report_mapping(mapping_file, names) if mapping_file is not None else None
+                        if mapping is None:
+                            raise ValueError("请上传 PDF 文件名与适用款号对照表。")
                         for index, document in enumerate(documents):
                             name = names[index]
                             data = document.file.read(LIMIT + 1)
                             if not valid_report(name, data):
                                 raise ValueError(f"「{name}」不是有效的 PDF 文件。")
                             try:
-                                linked = mapping[name.casefold()] if mapping is not None else codes(form.get(f"codes_{index}", ""))
+                                linked = mapping[name.casefold()]
                                 if not linked:
                                     raise ValueError("请至少填写一个款号。")
                             except ValueError as exc:
@@ -361,17 +363,19 @@ def report_batch_upload(href, csrf):
     <form action="{href}&amp;action=upload" method="post" enctype="multipart/form-data" id="library-report-upload">
       <input type="hidden" name="csrf" value="{csrf}">
       <input type="hidden" name="batch" value="1">
-      <label class="field">选择检测报告（可多选 PDF）
-        <input type="file" name="document" accept=".pdf" multiple required>
-      </label>
-      <label class="field">款号对照表（Excel，可选）
-        <input type="file" name="mapping" accept=".xlsx">
-      </label>
-      <a class="pill" href="{href}&amp;action=report-mapping-template">下载款号对照模板</a>
-      <p>批量录入可使用 Excel，首行填写「PDF 文件名」和「适用款号」，每份 PDF 一行，文件名包含 .pdf。未选 Excel 时可在下方填写。多个款号用空格或逗号分隔。每批最多 {REPORT_BATCH_LIMIT} 份，上传总计不超过 20 MB。</p>
-      <div class="table-wrap" hidden><table><thead><tr><th>PDF 文件</th><th>本报告适用款号</th></tr></thead>
+      <div class="library-report-file-pair">
+        <label class="field">选择检测报告（可多选 PDF）
+          <input type="file" name="document" accept=".pdf" multiple required>
+        </label>
+        <label class="field">款号对照表（Excel）
+          <input type="file" name="mapping" accept=".xlsx" required>
+        </label>
+      </div>
+      <p><a href="{href}&amp;action=report-mapping-template">下载款号对照模板</a></p>
+      <p>每份 PDF 对应对照表中的一行，文件名需完全一致（含 .pdf）。多个款号用空格或逗号分隔。每批最多 {REPORT_BATCH_LIMIT} 份，上传总计不超过 20 MB。</p>
+      <div class="table-wrap" hidden><table><thead><tr><th>已选择的 PDF 文件</th></tr></thead>
         <tbody></tbody></table></div>
-      <button type="submit" disabled>确认上传</button>
+      <div class="library-search-actions"><button type="submit" disabled>确认上传</button></div>
     </form>
     <script>
       (() => {{
@@ -383,13 +387,11 @@ def report_batch_upload(href, csrf):
         const submit = form.querySelector('button');
         const update = () => {{
           const files = [...picker.files];
-          const useMapping = mapping.files.length > 0;
           const overLimit = files.length > {REPORT_BATCH_LIMIT}
             || [...files, ...mapping.files].reduce((sum, file) => sum + file.size, 0) >= {LIMIT};
           picker.setCustomValidity(overLimit ? '每批最多 {REPORT_BATCH_LIMIT} 份，总计不超过 20 MB。' : '');
           table.hidden = !files.length || overLimit;
           submit.disabled = table.hidden;
-          body.querySelectorAll('input').forEach(input => {{ input.disabled = useMapping; }});
           return overLimit;
         }};
         mapping.addEventListener('change', update);
@@ -401,15 +403,6 @@ def report_batch_upload(href, csrf):
           files.slice(0, {REPORT_BATCH_LIMIT}).forEach((file, index) => {{
             const row = body.insertRow();
             row.insertCell().textContent = file.name;
-            const input = document.createElement('input');
-            input.name = 'codes_' + index;
-            input.required = true;
-            input.placeholder = '输入本报告适用款号';
-            input.setAttribute('aria-label', file.name + ' 适用款号');
-            const candidates = file.name.replace(/[.]pdf$/i, '').match(/[a-z0-9_-]+/gi) || [];
-            const matches = [...new Set(candidates.filter(value => /^[a-z]+[0-9]+[a-z0-9]*$/i.test(value)))];
-            if (matches.length === 1) input.value = matches[0];
-            row.insertCell().append(input);
           }});
           update();
         }});
@@ -532,6 +525,10 @@ def listing(conn, kind, href, where, params, query, selected, writer, csrf, show
       .library-search-actions button {{ grid-column: 2; }}
       .library-search-actions a {{ justify-self: end; }}
       .library-search-actions .library-template-link {{ grid-column: 3; text-align: center; }}
+      .library-report-file-pair {{
+        display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px;
+      }}
+      .library-report-file-pair input {{ display: block; width: 100%; min-width: 0; }}
       .library-search-upload--paired .library-search-actions button {{
         height: 48px; font-size: 16px; padding: 0 8px; white-space: nowrap;
       }}
@@ -542,6 +539,10 @@ def listing(conn, kind, href, where, params, query, selected, writer, csrf, show
         width: auto; border: 0; box-shadow: none;
       }}
       .library-list-summary {{ text-align: center; }}
+      .library-report-upload-actions button {{ grid-column: 2; }}
+      @media (max-width: 600px) {{
+        .library-report-file-pair {{ grid-template-columns: minmax(0, 1fr); gap: 8px; }}
+      }}
       .library-batch-downloads {{
         display: flex; flex-wrap: wrap; justify-content: flex-end;
         gap: 10px; margin-inline-start: auto;
@@ -550,13 +551,13 @@ def listing(conn, kind, href, where, params, query, selected, writer, csrf, show
     <section class="panel"><h1>{TITLE}</h1><div class="tools">{tabs}</div>
       <div class="library-search-upload{' library-search-upload--paired' if writer and kind == 'size' else ''}">
       {upload(href, csrf, kind) if writer and kind == "size" else ""}
+      {upload(href, csrf, kind) if writer and kind == "report" else ""}
       <form action="{URL}" method="get"><input type="hidden" name="kind" value="{kind}">
         <textarea name="codes" aria-label="款号" placeholder="输入单个或多个款号">{ESC(query.get("codes", ""))}</textarea>
         <div class="library-search-actions">
           <button type="submit">搜索筛选</button><a href="{href}">清空筛选</a>
         </div>
       </form>
-      {upload(href, csrf, kind) if writer and kind != "size" else ""}
       </div>
     </section>
     <section class="panel" style="margin-top:16px">
