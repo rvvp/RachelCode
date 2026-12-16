@@ -58,9 +58,9 @@ def handle(app, environ, start, user, query, method):
     kind = query.get("kind", "size")
     if kind not in LABELS or kind == "report" and user["department"] == "DESIGN":
         return page('<section class="panel">当前账号无权访问该资料。</section>', "403 Forbidden")
-    writer = user["department"] == "A" and not user.get("monitor_department")
+    writer = user["department"] in {"A", "ADMIN"} and not user.get("monitor_department")
     if not writer and action_forbidden(query.get("action", ""), kind):
-        return page("仅跟单部可以使用此功能。", "403 Forbidden")
+        return page("仅跟单部和管理员可以使用此功能。", "403 Forbidden")
     root = Path(app.db_path).parent / "document-library"
     href = f"{URL}?kind={kind}"
     action = query.get("action", "")
@@ -502,7 +502,7 @@ def listing(conn, kind, href, where, params, query, selected, writer, csrf, show
         if writer:
             actions += f' <a href="{target}&amp;action=original">原件</a>'
         if kind == "size":
-            actions += f' <a href="{target}&amp;action=export&amp;{filters}">平台 Excel</a>'
+            actions += f' <a href="{target}&amp;action=export&amp;{filters}">Excel</a>'
         if writer:
             actions += f' <a href="{target}&amp;action=manage">维护</a>'
         latest = conn.execute("SELECT actor,created_at FROM audit WHERE record_id=? ORDER BY id DESC LIMIT 1",

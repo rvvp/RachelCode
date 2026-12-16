@@ -1,14 +1,13 @@
 {
   "schema": 1,
   "application": "catalog",
-  "base_commit": "d6b3c2553f5a0ea089bd5171ae48a39be4d8e20c",
-  "repository_base_commit": "d6b3c2553f5a0ea089bd5171ae48a39be4d8e20c",
+  "base_commit": "e0ce66406640851c8ca9aaa8d1db695f9c22350d",
+  "repository_base_commit": "e0ce66406640851c8ca9aaa8d1db695f9c22350d",
   "database_migration": false,
   "reviewed_paths": [
-    "catalog_backend/document_library/batch.py",
     "catalog_backend/document_library/routes.py",
     "catalog_backend/document_library/test_library.py",
     "deploy/release-plan.json"
   ],
-  "reason": "Catalog document library reviewed size updates and department A maintenance permissions. No schema changes."
+  "reason": "Restore document library administrator access and shorten Excel label."
 }

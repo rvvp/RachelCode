@@ -215,8 +215,16 @@ class LibraryRouteTests(unittest.TestCase):
     def test_read_only_roles(self):
         self.upload("size", "styles.xlsx", workbook())
         self.upload("report", "file.pdf", b"%PDF-1.4\n%%EOF", codes="A001")
-        for cookie in (self.b, self.fixture.login("admin_reviewer", "demo123"),
-                       self.fixture.login("c_viewer", "demo123")):
+        admin = self.fixture.login("admin_reviewer", "demo123")
+        for kind, key in (("size", 1), ("report", 5)):
+            path = f"/document-library?kind={kind}&id={key}&action="
+            listing = self.request(path, cookie=admin)["body"].decode()
+            self.assertIn("action=manage", listing)
+            self.assertIn("action=original", listing)
+            self.assertEqual(self.request(path + "original", cookie=admin)["status"], "200 OK")
+            if kind == "size":
+                self.assertIn(">Excel</a>", listing)
+        for cookie in (self.b, self.fixture.login("c_viewer", "demo123")):
             for kind, key in (("size", 1), ("report", 5)):
                 path = f"/document-library?kind={kind}&id={key}&action="
                 listing = self.request(path, cookie=cookie)["body"].decode()
