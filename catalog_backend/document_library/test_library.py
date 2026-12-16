@@ -82,7 +82,7 @@ class LibraryRouteTests(unittest.TestCase):
         self.assertIn("<td>上装+连衣裙</td>", listing)
         self.assertIn('class="library-search-upload library-search-upload--paired"', listing)
         self.assertIn('class="library-size-upload">上传尺寸表', listing)
-        self.assertLess(listing.index('>清空筛选</a>'), listing.index('name="document"'))
+        self.assertLess(listing.index('name="document"'), listing.index('name="codes"'))
         readonly = self.request("/document-library", cookie=self.b)["body"].decode()
         self.assertNotIn('class="library-search-upload library-search-upload--paired"', readonly)
         self.assertNotIn('name="document"', readonly)

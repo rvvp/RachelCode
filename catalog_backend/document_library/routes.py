@@ -368,19 +368,23 @@ def listing(conn, kind, href, where, params, query, selected, writer, csrf, show
       .library-search-upload--paired {{
         display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px;
       }}
-      .library-search-upload--paired textarea {{
-        display: block; height: 112px; resize: none;
+      .library-search-upload--paired textarea,
+      .library-search-upload--paired .library-file-row input {{
+        display: block; width: 100%; height: 92px; min-height: 92px;
       }}
-      .library-file-row {{ display: flex; align-items: flex-start; min-height: 112px; }}
+      .library-search-upload--paired textarea {{ resize: none; }}
+      .library-file-row input {{ padding-block: 30px; }}
       .library-search-actions {{
         display: grid; grid-template-columns: minmax(0, 1fr) max(20%, 7rem) minmax(0, 1fr);
         align-items: center; gap: 8px; margin: 12px 0 16px;
       }}
       .library-search-actions button {{ grid-column: 2; }}
       .library-search-actions a {{ justify-self: end; }}
+      .library-search-upload--paired .library-search-actions button {{
+        height: 48px; font-size: 16px; padding: 0 8px; white-space: nowrap;
+      }}
       @media (max-width: 600px) {{
         .library-search-upload--paired {{ grid-template-columns: minmax(0, 1fr); gap: 0; }}
-        .library-file-row {{ min-height: 0; }}
       }}
       .library-batch-tools #library-select {{
         width: auto; border: 0; box-shadow: none;
@@ -388,13 +392,14 @@ def listing(conn, kind, href, where, params, query, selected, writer, csrf, show
     </style>
     <section class="panel"><h1>{TITLE}</h1><div class="tools">{tabs}</div>
       <div class="library-search-upload{' library-search-upload--paired' if writer and kind == 'size' else ''}">
+      {upload(href, csrf, kind) if writer and kind == "size" else ""}
       <form action="{URL}" method="get"><input type="hidden" name="kind" value="{kind}">
         <textarea name="codes" aria-label="款号" placeholder="输入单个或多个款号">{ESC(query.get("codes", ""))}</textarea>
         <div class="library-search-actions">
           <button type="submit">搜索筛选</button><a href="{href}">清空筛选</a>
         </div>
       </form>
-      {upload(href, csrf, kind) if writer else ""}
+      {upload(href, csrf, kind) if writer and kind != "size" else ""}
       </div>
     </section>
     <section class="panel" style="margin-top:16px">

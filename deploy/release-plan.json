@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "application": "catalog",
-  "base_commit": "fa15d45fcf2584f84422d291e2352b75902f37c0",
-  "repository_base_commit": "fa15d45fcf2584f84422d291e2352b75902f37c0",
+  "base_commit": "1b536c3132f1de22820ef3f771b0fc7166c37533",
+  "repository_base_commit": "1b536c3132f1de22820ef3f771b0fc7166c37533",
   "database_migration": false,
   "reviewed_paths": [
     "catalog_backend/document_library/routes.py",
