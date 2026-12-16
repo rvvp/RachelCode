@@ -118,6 +118,8 @@ class LibraryRouteTests(unittest.TestCase):
     def test_report_batch_requires_mapping_and_links_by_file(self):
         page = self.request("/document-library?kind=report", cookie=self.a)["body"]
         self.assertIn(b'accept=".pdf" multiple', page)
+        self.assertIn("合计不超过 85 MB".encode(), page)
+        self.assertIn("单个 PDF 不超过 20 MB".encode(), page)
         self.assertIn(b'class="library-report-file-pair"', page)
         self.assertIn(b'class="library-report-template-row"', page)
         self.assertLess(page.index(b'id="library-report-upload"'), page.index(b'<form action="/document-library"'))

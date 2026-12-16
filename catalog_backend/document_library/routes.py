@@ -19,6 +19,8 @@ TITLE = "尺寸表检测报告"
 LABELS = {"size": "尺寸表", "report": "检测报告"}
 LIMIT = 20 * 1024 * 1024
 REPORT_BATCH_LIMIT = 50
+REPORT_BATCH_FILES_LIMIT = 85 * 1024 * 1024
+REPORT_BATCH_REQUEST_LIMIT = 90 * 1024 * 1024
 SIZE_TEMPLATE = Path(__file__).resolve().parents[1] / "assets" / "size-chart-template.xlsx"
 XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 ESC = html.escape
@@ -100,8 +102,11 @@ def handle(app, environ, start, user, query, method):
                 return page("资料不存在或已停用。", "404 Not Found")
             if method == "POST":
                 length = int(environ.get("CONTENT_LENGTH") or 0)
-                if not 0 < length <= LIMIT:
-                    raise ValueError("单次上传不得超过 20 MB。")
+                is_report_batch = kind == "report" and action == "upload" and not query.get("id")
+                request_limit = REPORT_BATCH_REQUEST_LIMIT if is_report_batch else LIMIT
+                if not 0 < length <= request_limit:
+                    limit_mb = request_limit // (1024 * 1024)
+                    raise ValueError(f"单次请求不得超过 {limit_mb} MB。")
                 form, files = app.parse_form(environ)
                 supplied = form.get("csrf")
                 if not isinstance(supplied, str) or not hmac.compare_digest(supplied, csrf):
@@ -145,12 +150,17 @@ def handle(app, environ, start, user, query, method):
                             raise ValueError(f"请选择 1 至 {REPORT_BATCH_LIMIT} 份 PDF。")
                         names = [Path(doc.filename.replace("\\", "/")).name for doc in documents]
                         mapping_file = files.get("mapping")
-                        mapping = report_mapping(mapping_file, names) if mapping_file is not None else None
+                        mapping, batch_bytes = report_mapping(mapping_file, names) if mapping_file is not None else (None, 0)
                         if mapping is None:
                             raise ValueError("请上传 PDF 文件名与适用款号对照表。")
                         for index, document in enumerate(documents):
                             name = names[index]
                             data = document.file.read(LIMIT + 1)
+                            if len(data) > LIMIT:
+                                raise ValueError(f"「{name}」单个 PDF 不得超过 20 MB。")
+                            batch_bytes += len(data)
+                            if batch_bytes > REPORT_BATCH_FILES_LIMIT:
+                                raise ValueError("本批 PDF 与对照表合计不得超过 85 MB。")
                             if not valid_report(name, data):
                                 raise ValueError(f"「{name}」不是有效的 PDF 文件。")
                             try:
@@ -325,7 +335,10 @@ def report_mapping(file, names):
     if isinstance(file, list) or not file.filename.lower().endswith(".xlsx"):
         raise ValueError("请选择一份 .xlsx 款号对照表。")
     try:
-        book = charts.read(file.file.read(LIMIT + 1))
+        data = file.file.read(LIMIT + 1)
+        if len(data) > LIMIT:
+            raise ValueError("对照表文件超过 20 MB。")
+        book = charts.read(data)
     except ValueError as exc:
         raise ValueError("无法读取款号对照表 Excel。") from exc
     try:
@@ -353,7 +366,7 @@ def report_mapping(file, names):
         missing = [name for name in names if name.casefold() not in mapping]
         if missing:
             raise ValueError("对照表缺少文件：" + "、".join(missing))
-        return mapping
+        return mapping, len(data)
     finally:
         book.close()
 
@@ -374,7 +387,7 @@ def report_batch_upload(href, csrf):
       <div class="library-report-template-row">
         <a href="{href}&amp;action=report-mapping-template">下载款号对照模板</a>
       </div>
-      <p>每份 PDF 对应对照表中的一行，文件名需完全一致（含 .pdf）。多个款号用空格或逗号分隔。每批最多 {REPORT_BATCH_LIMIT} 份，上传总计不超过 20 MB。</p>
+      <p>每份 PDF 对应对照表中的一行，文件名需完全一致（含 .pdf）。多个款号用空格或逗号分隔。每批最多 {REPORT_BATCH_LIMIT} 份，PDF 与对照表合计不超过 85 MB；单个 PDF 不超过 20 MB。</p>
       <div class="table-wrap" hidden><table><thead><tr><th>已选择的 PDF 文件</th></tr></thead>
         <tbody></tbody></table></div>
       <div class="library-search-actions"><button type="submit" disabled>确认上传</button></div>
@@ -390,8 +403,9 @@ def report_batch_upload(href, csrf):
         const update = () => {{
           const files = [...picker.files];
           const overLimit = files.length > {REPORT_BATCH_LIMIT}
-            || [...files, ...mapping.files].reduce((sum, file) => sum + file.size, 0) >= {LIMIT};
-          picker.setCustomValidity(overLimit ? '每批最多 {REPORT_BATCH_LIMIT} 份，总计不超过 20 MB。' : '');
+            || [...files, ...mapping.files].some(file => file.size > {LIMIT})
+            || [...files, ...mapping.files].reduce((sum, file) => sum + file.size, 0) > {REPORT_BATCH_FILES_LIMIT};
+          picker.setCustomValidity(overLimit ? '每批最多 {REPORT_BATCH_LIMIT} 份，合计不超过 85 MB，单个文件不超过 20 MB。' : '');
           table.hidden = !files.length || overLimit;
           submit.disabled = table.hidden;
           return overLimit;

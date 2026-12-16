@@ -1,13 +1,14 @@
 {
   "schema": 1,
   "application": "catalog",
-  "base_commit": "5ba6d1cbc8615ba162544c155eb34ff73bf02560",
-  "repository_base_commit": "5ba6d1cbc8615ba162544c155eb34ff73bf02560",
+  "base_commit": "a2cd6771a69d4af8a2837cac97af186399af688e",
+  "repository_base_commit": "a2cd6771a69d4af8a2837cac97af186399af688e",
   "database_migration": false,
   "reviewed_paths": [
     "catalog_backend/document_library/routes.py",
+    "catalog_backend/document_library/README.md",
     "catalog_backend/document_library/test_library.py",
     "deploy/release-plan.json"
   ],
-  "reason": "Catalog-only alignment of report mapping template download link. No schema, dependency or other application changes."
+  "reason": "Catalog-only increase of report batch upload capacity. No schema, dependency or other application changes."
 }
