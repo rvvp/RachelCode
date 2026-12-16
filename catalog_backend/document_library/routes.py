@@ -1,0 +1,405 @@
+import html
+import hashlib
+import hmac
+import io
+import re
+import sqlite3
+import zipfile
+from contextlib import closing
+from pathlib import Path
+from urllib.parse import quote, urlencode
+
+from catalog_backend.concurrency import FileSlotPool, TaskCapacityError
+from openpyxl import Workbook
+from . import charts, store
+
+
+URL = "/document-library"
+TITLE = "尺寸表检测报告"
+LABELS = {"size": "尺寸表", "report": "检测报告"}
+LIMIT = 20 * 1024 * 1024
+ESC = html.escape
+
+
+def allowed(user):
+    return bool(user and user.get("department") in {"A", "B", "C", "DESIGN", "EXECUTIVE", "ADMIN"})
+
+
+def codes(value):
+    if not isinstance(value, str):
+        raise ValueError("款号格式不正确。")
+    result = list({item.casefold(): item for item in re.split(r"[\s,，;；]+", value.strip()) if item}.values())
+    if len(result) > 200 or any(len(item) > 100 for item in result):
+        raise ValueError("单次最多处理 200 个款号，每个款号最长 100 字。")
+    return result
+
+
+def binary(start, data, name, content_type, inline=False):
+    start("200 OK", [
+        ("Content-Type", content_type), ("Content-Length", str(len(data))),
+        ("X-Content-Type-Options", "nosniff"), ("Cache-Control", "private, no-store"),
+        ("Content-Security-Policy", "sandbox"),
+        ("Content-Disposition", f"{'inline' if inline else 'attachment'}; filename*=UTF-8''{quote(name, safe='')}"),
+    ])
+    return [data]
+
+
+def handle(app, environ, start, user, query, method):
+    def page(body, status="200 OK"):
+        return app.html_response(start, app.page(TITLE, body, user, back_href="/modules"), status)
+
+    if not allowed(user):
+        return page('<section class="panel">当前账号无权访问资料库。</section>', "403 Forbidden")
+    kind = query.get("kind", "size")
+    if kind not in LABELS or kind == "report" and user["department"] == "DESIGN":
+        return page('<section class="panel">当前账号无权访问该资料。</section>', "403 Forbidden")
+    writer = user["department"] in {"A", "ADMIN"} and not user.get("monitor_department")
+    root = Path(app.db_path).parent / "document-library"
+    href = f"{URL}?kind={kind}"
+    action = query.get("action", "")
+    session = environ.get("HTTP_COOKIE", "")
+    csrf = hmac.new(str(app.session_secret).encode(), f"document-library:{user['id']}:{session}".encode(),
+                    hashlib.sha256).hexdigest()
+    try:
+        if method not in {"GET", "POST"}:
+            return page("不支持此操作。", "405 Method Not Allowed")
+        if method == "POST" and not writer:
+            return page("当前账号没有维护权限。", "403 Forbidden")
+        pool = FileSlotPool(root / "locks", "document-library", 2, wait_seconds=0)
+        with pool.acquire(), closing(store.connect(root)) as conn, conn:
+            if method == "POST":
+                conn.execute("BEGIN IMMEDIATE")
+            record_id = int(query.get("id") or 0)
+            record = conn.execute("SELECT * FROM records WHERE id=? AND kind=?", (record_id, kind)).fetchone()
+            if record_id and (not record or (not record["active"] and not writer)):
+                return page("资料不存在或已停用。", "404 Not Found")
+            if method == "POST":
+                length = int(environ.get("CONTENT_LENGTH") or 0)
+                if not 0 < length <= LIMIT:
+                    raise ValueError("单次上传不得超过 20 MB。")
+                form, files = app.parse_form(environ)
+                supplied = form.get("csrf")
+                if not isinstance(supplied, str) or not hmac.compare_digest(supplied, csrf):
+                    return page("请重新打开资料库后再试。", "403 Forbidden")
+                actor = user["username"]
+                if action in {"link", "delete", "restore", "split"}:
+                    if not record or (action == "restore" and user["department"] != "ADMIN") or (
+                        not record["active"] and action != "restore"
+                    ):
+                        return page("无权执行此操作。", "403 Forbidden")
+                    if action == "split":
+                        linked = store.codes_for(conn, record_id)
+                        chosen = {code.casefold() for code in codes(form.get("codes", ""))}
+                        moved = [code for code in linked if code.casefold() in chosen]
+                        remaining = [code for code in linked if code.casefold() not in chosen]
+                        if kind != "size" or not moved or not remaining or len(chosen) != len(moved):
+                            raise ValueError("请选择部分已关联款号拆分。")
+                        store.link(conn, kind, record_id, remaining)
+                        new_id = conn.execute(
+                            "INSERT INTO records(kind,title,file_id,source_code,chart_type) "
+                            "SELECT kind,title,file_id,source_code,chart_type FROM records WHERE id=?",
+                            (record_id,),
+                        ).lastrowid
+                        store.link(conn, kind, new_id, moved)
+                        store.audit(conn, record_id, actor, "拆分关联")
+                        store.audit(conn, new_id, actor, "由原尺寸表拆分")
+                        return app.redirect(start, f"{href}&action=manage&id={new_id}")
+                    if action in {"link", "restore"}:
+                        store.link(conn, kind, record_id, codes(form.get("codes", "")) if action == "link"
+                                   else store.codes_for(conn, record_id))
+                    if action != "link":
+                        conn.execute("UPDATE records SET active=? WHERE id=?", (int(action == "restore"), record_id))
+                    store.audit(conn, record_id, actor, {"link": "调整关联", "delete": "停用", "restore": "恢复"}[action])
+                elif action == "upload":
+                    if record and not record["active"]:
+                        raise ValueError("请先恢复已停用资料。")
+                    file = files.get("document")
+                    if file is None or isinstance(file, list) or file.file is None:
+                        raise ValueError("请选择一个文件。")
+                    name = Path(file.filename.replace("\\", "/")).name[:200]
+                    data = file.file.read(LIMIT + 1)
+                    if len(data) > LIMIT:
+                        raise ValueError("文件超过 20 MB。")
+                    title = str(form.get("title") or name).strip()[:200]
+                    if kind == "size":
+                        if not name.lower().endswith(".xlsx"):
+                            raise ValueError("尺寸表只接受 .xlsx 文件。")
+                        parsed = charts.blocks(charts.read(data))
+                        if len(parsed) > 200 or record and len(parsed) != 1:
+                            raise ValueError("一次最多导入 200 款，替换时请上传单款文件。")
+                        if any(cell.data_type == "f" for _, _, sheet, row in parsed.values()
+                               for cells in sheet.iter_rows(min_row=row, max_row=row + 9) for cell in cells):
+                            raise ValueError("尺寸表中含公式，请先在 Excel 中粘贴为值。")
+                        items = [(code, chart_type, store.codes_for(conn, record_id) if record else [code])
+                                 for code, chart_type, _, _ in parsed.values()]
+                    else:
+                        if not name.lower().endswith(".pdf") or not data.startswith(b"%PDF-") or b"%%EOF" not in data[-2048:]:
+                            raise ValueError("检测报告需为有效的 PDF 文件。")
+                        items = [("", "", codes(form.get("codes", "")))]
+                    store.save(conn, kind, title, name, data, items, actor, record_id or None)
+                else:
+                    return page("不支持此操作。", "405 Method Not Allowed")
+                return app.redirect(start, href)
+
+            selected = codes(query.get("codes", ""))
+            conditions = ["r.kind=?", "r.active=1"]
+            params = [kind]
+            if kind == "size" and query.get("type") in charts.TYPES:
+                conditions.append("r.chart_type=?")
+                params.append(query["type"])
+            if selected:
+                conditions.append("EXISTS(SELECT 1 FROM links l WHERE l.record_id=r.id AND l.code IN (" +
+                                  ",".join("?" for _ in selected) + "))")
+                params.extend(selected)
+            if record_id:
+                conditions.append("r.id=?")
+                params.append(record_id)
+            if query.get("ids"):
+                ids = query["ids"].split(",")
+                if len(ids) > 200 or any(not item.isascii() or not item.isdigit() for item in ids):
+                    raise ValueError("请选择不超过 200 条资料。")
+                conditions.append("r.id IN (" + ",".join("?" for _ in ids) + ")")
+                params.extend(ids)
+            where = " AND ".join(conditions)
+            if action in {"original", "preview", "history-file"}:
+                if not record or action == "history-file" and not writer:
+                    return page("资料不存在或无权下载。", "404 Not Found")
+                file_id = record["file_id"]
+                if action == "history-file":
+                    event = conn.execute("SELECT file_id FROM audit WHERE id=? AND record_id=?",
+                                         (int(query.get("event") or 0), record_id)).fetchone()
+                    if not event:
+                        return page("历史版本不存在。", "404 Not Found")
+                    file_id = event[0]
+                file = conn.execute("SELECT * FROM files WHERE id=?", (file_id,)).fetchone()
+                return binary(start, file["content"], file["name"],
+                              "application/pdf" if kind == "report" else "application/octet-stream",
+                              inline=action == "preview" and kind == "report")
+            if action in {"export", "chart-preview"}:
+                rows = conn.execute("SELECT r.* FROM records r WHERE " + where + " ORDER BY r.id LIMIT 201", params).fetchall()
+                if not rows or len(rows) > 200:
+                    raise ValueError("请筛选或勾选 1 至 200 条资料后导出。")
+                total = conn.execute("SELECT SUM(length(content)) FROM files WHERE id IN (" +
+                                     ",".join("?" for _ in rows) + ")", [row["file_id"] for row in rows]).fetchone()[0]
+                if total > 64 * 1024 * 1024:
+                    raise ValueError("本次原件体积超过 64 MB，请分批导出。")
+                return download(conn, start, page, kind, rows, selected, action)
+            if action == "manage":
+                if not writer or not record:
+                    return page("当前账号没有维护权限。", "403 Forbidden")
+                return page(manage(conn, href, record, user, csrf))
+            if writer and kind == "size" and selected:
+                with closing(sqlite3.connect(Path(app.db_path).resolve().as_uri() + "?mode=ro",
+                                             uri=True, timeout=0.3)) as catalog:
+                    aliases = catalog.execute(
+                        "SELECT DISTINCT style_code, old_for_new FROM products WHERE lifecycle_status='active' "
+                        "AND style_code IN (" + ",".join("?" for _ in selected) + ")", selected,
+                    ).fetchall()
+                suggestions = []
+                for new, old in aliases:
+                    if not old or new.casefold() == str(old).strip().casefold():
+                        continue
+                    match = conn.execute(
+                        "SELECT r.id FROM records r JOIN links l ON l.record_id=r.id "
+                        "WHERE r.kind='size' AND r.active=1 AND l.code=? AND NOT EXISTS "
+                        "(SELECT 1 FROM links nl JOIN records nr ON nr.id=nl.record_id "
+                        "WHERE nr.kind='size' AND nr.active=1 AND nl.code=?)",
+                        (str(old).strip(), new),
+                    ).fetchone()
+                    if match:
+                        suggestions.append((new, old, match[0]))
+            else:
+                suggestions = []
+            return page(listing(conn, kind, href, where, params, query, selected, writer, csrf,
+                                show_report=user["department"] != "DESIGN", suggestions=suggestions))
+    except (ValueError, OverflowError) as exc:
+        return page(f'<section class="panel">{ESC(str(exc))} <a href="{href}">返回资料库</a></section>', "400 Bad Request")
+    except (TaskCapacityError, sqlite3.OperationalError):
+        return page('<section class="panel">资料库暂时繁忙或不可用，请稍后重试。</section>', "503 Service Unavailable")
+
+
+def download(conn, start, page, kind, rows, selected, action):
+    selected = {code.casefold() for code in selected}
+    cached = {}
+    entries = []
+    output = io.BytesIO()
+    if kind == "report":
+        mapping = Workbook()
+        sheet = mapping.active
+        sheet.append(["文件", "报告编号或名称", "款号"])
+        with zipfile.ZipFile(output, "w") as archive:
+            files = {}
+            for row in rows:
+                if row["file_id"] not in files:
+                    f = conn.execute("SELECT * FROM files WHERE id=?", (row["file_id"],)).fetchone()
+                    name = files[row["file_id"]] = f"{row['file_id']}-{f['name']}"
+                    archive.writestr(name, f["content"])
+                for code in store.codes_for(conn, row["id"]):
+                    if not selected or code.casefold() in selected:
+                        sheet.append([files[row["file_id"]], row["title"], code])
+                        for cell in sheet[sheet.max_row]:
+                            cell.data_type = "s"
+            index = io.BytesIO()
+            mapping.save(index)
+            archive.writestr("款号与报告对应.xlsx", index.getvalue())
+        return binary(start, output.getvalue(), "检测报告.zip", "application/zip")
+    for row in rows:
+        if row["file_id"] not in cached:
+            data = conn.execute("SELECT content FROM files WHERE id=?", (row["file_id"],)).fetchone()[0]
+            cached[row["file_id"]] = charts.blocks(charts.read(data))
+        block = cached[row["file_id"]][row["source_code"].casefold()]
+        for code in store.codes_for(conn, row["id"]):
+            if not selected or code.casefold() in selected:
+                entries.append((code, block))
+                if len(entries) > 200:
+                    raise ValueError("单次最多导出 200 个款号，请分批下载。")
+    if action == "chart-preview":
+        code, (_, chart_type, sheet, row) = entries[0]
+        width, ranges, _ = charts.TYPES[chart_type]
+        html_rows = []
+        for offset in range(1, 9):
+            values = []
+            for c in range(1, width + 1):
+                value = sheet.cell(row + offset, c).value
+                if offset >= 2 and any(low <= c <= high for low, high in ranges) and (
+                    value is None or isinstance(value, str) and not value.strip()
+                ):
+                    value = "/"
+                values.append(f"<td>{ESC(str(value) if value is not None else '')}</td>")
+            html_rows.append("<tr>" + "".join(values) + "</tr>")
+        return page(f'<section class="panel"><h2>{ESC(code)} · {ESC(chart_type)}</h2>'
+                    '<div class="table-wrap"><table>' + "".join(html_rows) + '</table></div></section>')
+    return binary(start, charts.export(entries), "尺寸表.xlsx",
+                  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
+def upload(href, csrf, kind, replace=False):
+    fields = ('<label class="field">报告编号或名称<input name="title" maxlength="200"></label>'
+              '<label class="field">关联款号<textarea name="codes" required></textarea></label>'
+              if kind == "report" else "")
+    label = "替换文件" if replace else f"上传{LABELS[kind]}"
+    accept = ".pdf" if kind == "report" else ".xlsx"
+    return (f'<form action="{href}&amp;action=upload" method="post" enctype="multipart/form-data">'
+            f'<input type="hidden" name="csrf" value="{csrf}">{fields}'
+            f'<div class="tools"><input type="file" name="document" accept="{accept}" required>'
+            f'<button>{label}</button></div></form>')
+
+
+def manage(conn, href, record, user, csrf):
+    kind = record["kind"]
+    href += f'&amp;id={record["id"]}'
+    linked = ESC("\n".join(store.codes_for(conn, record["id"])))
+    hidden = f'<input type="hidden" name="csrf" value="{csrf}">'
+    history = []
+    for event in conn.execute("SELECT * FROM audit WHERE record_id=? ORDER BY id DESC", (record["id"],)):
+        history.append(f'<li>{ESC(event["created_at"])} UTC · {ESC(event["actor"])} · {event["action"]}'
+                       f' · {ESC(event["codes"])} <a href="{href}&amp;action=history-file&amp;event={event["id"]}">原件</a></li>')
+    restore = (f'<form method="post" action="{href}&amp;action=restore">{hidden}<button>恢复</button></form>'
+               if user["department"] == "ADMIN" and not record["active"] else "")
+    split = (f'<form method="post" action="{href}&amp;action=split">{hidden}'
+             '<label class="field">拆分指定款号<textarea name="codes" required></textarea></label>'
+             '<button>拆分为独立尺寸表</button></form>'
+             if kind == "size" and len(store.codes_for(conn, record["id"])) > 1 else "")
+    actions = (f'<form method="post" action="{href}&amp;action=link">{hidden}'
+               f'<label class="field">关联款号<textarea name="codes" required>{linked}</textarea></label>'
+               '<button>保存关联</button></form>'
+               f'{upload(href, csrf, kind, True)}{split}'
+               f'<form method="post" action="{href}&amp;action=delete">{hidden}<button>停用资料</button></form>'
+               if record["active"] else restore)
+    return (f'<section class="panel"><h2>{ESC(record["title"])}</h2>{actions}'
+            f'<h3>历史记录</h3><ul>{"".join(history)}</ul></section>')
+
+
+def listing(conn, kind, href, where, params, query, selected, writer, csrf, show_report, suggestions):
+    count = conn.execute("SELECT COUNT(*) FROM records r WHERE " + where, params).fetchone()[0]
+    pages = max(1, (count + 99) // 100)
+    current = max(1, min(pages, int(query.get("page") or 1)))
+    rows = conn.execute("SELECT r.* FROM records r WHERE " + where + " ORDER BY r.id DESC LIMIT 100 OFFSET ?",
+                        [*params, (current - 1) * 100]).fetchall()
+    filters = ESC(urlencode({"codes": query.get("codes", ""), "type": query.get("type", "")}))
+    matches = set()
+    if selected:
+        matches = {r[0].casefold() for r in conn.execute(
+            "SELECT l.code FROM links l JOIN records r ON r.id=l.record_id WHERE " + where, params)}
+    missing = "、".join(code for code in selected if code.casefold() not in matches)
+    hints = "".join(
+        f'<p>{ESC(new)} 的老款号 {ESC(old)} 已有尺寸表。'
+        f'<a href="{href}&amp;action=manage&amp;id={record_id}">核对并添加关联</a></p>'
+        for new, old, record_id in suggestions
+    )
+    items = []
+    for row in rows:
+        target = f'{href}&amp;id={row["id"]}'
+        links = store.codes_for(conn, row["id"])
+        visible = [code for code in links if not selected or code.casefold() in {s.casefold() for s in selected}]
+        preview = "chart-preview" if kind == "size" else "preview"
+        actions = f'<a href="{target}&amp;action={preview}">预览</a> <a href="{target}&amp;action=original">原件</a>'
+        if kind == "size":
+            actions += f' <a href="{target}&amp;action=export&amp;{filters}">平台 Excel</a>'
+        if writer:
+            actions += f' <a href="{target}&amp;action=manage">维护</a>'
+        latest = conn.execute("SELECT actor,created_at FROM audit WHERE record_id=? ORDER BY id DESC LIMIT 1",
+                              (row["id"],)).fetchone()
+        items.append(f'<tr><td><input type="checkbox" value="{row["id"]}" aria-label="选择资料"></td>'
+                     f'<td>{ESC(row["source_code"] if kind == "size" else row["title"])}</td>'
+                     f'<td>{ESC(row["chart_type"] or str(len(links)))}</td>'
+                     f'<td>{ESC("、".join(visible))}</td>'
+                     f'<td>{ESC(latest["created_at"])} UTC · {ESC(latest["actor"])}</td><td>{actions}</td></tr>')
+    tabs = f'<a class="pill" href="{URL}?kind=size">尺寸表</a>'
+    if show_report:
+        tabs += f' <a class="pill" href="{URL}?kind=report">检测报告</a>'
+    options = "".join(f'<option{" selected" if k == query.get("type") else ""}>{ESC(k)}</option>' for k in charts.TYPES)
+    select = f'<select name="type"><option value="">全部类型</option>{options}</select>' if kind == "size" else ""
+    pagination = " ".join(
+        f'<a class="pill" href="{href}&amp;{filters}&amp;page={i}">{i}</a>'
+        for i in range(max(1, current - 2), min(pages, current + 2) + 1)
+    )
+    inactive = ""
+    if writer:
+        inactive = "".join(
+            f'<li><a href="{href}&amp;action=manage&amp;id={r["id"]}">{ESC(r["title"])}</a></li>'
+            for r in conn.execute("SELECT id,title FROM records WHERE kind=? AND active=0 ORDER BY id DESC LIMIT 100", (kind,))
+        )
+    return f"""
+    <section class="panel"><h1>{TITLE}</h1><div class="tools">{tabs}</div>
+      <form action="{URL}" method="get" class="tools"><input type="hidden" name="kind" value="{kind}">
+        <textarea name="codes" aria-label="款号" placeholder="输入单个或多个款号">{ESC(query.get("codes", ""))}</textarea>
+        {select}<button>搜索筛选</button><a href="{href}">重置</a>
+      </form>
+      {upload(href, csrf, kind) if writer else ""}
+    </section>
+    <section class="panel" style="margin-top:16px">
+      <h2>{LABELS[kind]}列表</h2>
+      <p>共 {count} 条 · 第 {current} / {pages} 页</p>
+      {f'<p>未匹配款号：{ESC(missing)}</p>' if missing else ""}
+      {hints}
+      <div class="tools">
+        <button id="library-select" type="button">勾选本页</button>
+        <a id="library-selected" class="pill" href="{href}&amp;action=export&amp;{filters}">下载勾选</a>
+        <a class="pill" href="{href}&amp;action=export&amp;{filters}">下载全部筛选结果</a>
+      </div>
+      <div class="table-wrap"><table id="library-results"><thead><tr><th>选择</th>
+        <th>{"款号" if kind == "size" else "报告编号或名称"}</th><th>{"类型" if kind == "size" else "关联数量"}</th>
+        <th>关联款号</th><th>更新时间 / 更新人</th><th>操作</th></tr></thead>
+        <tbody>{"".join(items) or '<tr><td colspan="6">暂无资料</td></tr>'}</tbody></table></div>
+      <div class="tools">{pagination}</div>
+      {f"<details><summary>已停用资料</summary><ul>{inactive}</ul></details>" if inactive else ""}
+    </section>
+    <script>
+      (() => {{
+        const boxes = [...document.querySelectorAll('#library-results input[type=checkbox]')];
+        document.querySelector('#library-select').onclick = () => {{
+          const check = boxes.some(box => !box.checked);
+          boxes.forEach(box => box.checked = check);
+        }};
+        document.querySelector('#library-selected').onclick = event => {{
+          event.preventDefault();
+          const ids = boxes.filter(box => box.checked).map(box => box.value);
+          if (!ids.length) return window.alert('请先勾选资料。');
+          const url = new URL(event.currentTarget.href);
+          url.searchParams.set('ids', ids.join(','));
+          window.location.assign(url);
+        }};
+      }})();
+    </script>
+    """

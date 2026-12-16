@@ -1,18 +1,13 @@
 {
   "schema": 1,
   "application": "catalog",
-  "base_commit": "f77ffe8454cae0d5022dc99985afbd166021fafe",
-  "repository_base_commit": "d77fbecc842da0ac83c175d0f9ffc5e0c11e0d05",
+  "base_commit": "d161a7d9c1d74a2b0c6d18826b4263e585f8f477",
+  "repository_base_commit": "d161a7d9c1d74a2b0c6d18826b4263e585f8f477",
   "database_migration": false,
   "reviewed_paths": [
     "catalog_backend/web.py",
-    "scripts/install_isolated_dispatcher.py",
-    "scripts/isolated_release.py",
-    "scripts/publish_isolated_release.py",
-    "scripts/publish_verified_release.sh",
-    "scripts/release_scope.py",
-    "scripts/release_status.py",
+    "catalog_backend/release.py",
     "deploy/release-plan.json"
   ],
-  "reason": "Catalog-only code release fixes an approved re-entry deadlock for legacy products whose first planning callback was not recorded. The API normalizes only active red-line A/B collaboration records that are already approved, have a positive planning request number, and have no publication history; the normalization and all existing version, cost, identity, three-field and whole-style atomic checks execute in one transaction. Repeated department-B approval is idempotent and does not increment the request batch. No schema, dependency, app configuration, business data or upload migration. Planning and Replenishment retain their accepted runtimes and processes. Intervening isolated-release scripts are reviewed bundled Catalog runtime dependencies already installed and attested by the pinned dispatcher; this application push does not replace dispatcher infrastructure."
+  "reason": "Catalog-only document library addition. Existing business schemas and runtime dependencies are unchanged. A new private document database is initialized separately on first access. The shared catalog release helper adds the new module to Catalog source fingerprint coverage. No Planning or Replenishment restart."
 }

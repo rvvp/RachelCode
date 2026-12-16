@@ -355,6 +355,10 @@ class CatalogApplication:
                 return self.handle_password_change(environ, start_response, user)
             if user.get("must_change_password"):
                 return self.redirect(start_response, "/profile/password")
+            if path == "/document-library":
+                from catalog_backend.document_library.routes import handle
+
+                return handle(self, environ, start_response, user, query, method)
             if path == "/modules" and method == "GET":
                 return self.html_response(
                     start_response,
@@ -4579,6 +4583,11 @@ class CatalogApplication:
                   <span class="nav-dropdown-note">账单与结算</span>
                 </a>
                 """
+            )
+        if user and user.get("department") in {"A", "B", "C", "DESIGN", "EXECUTIVE", "ADMIN"}:
+            module_entries.append(
+                '<a href="/document-library"><span class="nav-dropdown-title">板块三</span>'
+                '<span class="nav-dropdown-note">尺寸表检测报告</span></a>'
             )
         board_guide = f"""
         <details class="nav-menu">
@@ -11645,10 +11654,19 @@ class CatalogApplication:
             if is_released_catalog_read_only(user)
             else "继续处理跟单部、商品部、运营部与美工部之间的商品资料填写、流转、只读调用、字段开放和版本管理。"
         )
-        home_grid_style = ' style="grid-template-columns:1fr;"' if not billing_entry else ""
+        library_entry = """
+            <article class="panel">
+              <div class="eyebrow">Section 03</div>
+              <h2>尺寸表检测报告</h2>
+              <p>按款号查找尺寸表和检测报告，支持批量下载。</p>
+              <div class="tools" style="margin-top:18px; margin-bottom:0;">
+                <a class="pill" href="/document-library">进入板块三</a>
+              </div>
+            </article>
+        """
         content = f"""
         <div class="modules-home">
-          <div class="detail-grid"{home_grid_style}>
+          <div class="detail-grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));">
             <article class="panel">
               <div class="eyebrow">Section 01</div>
               <h2>商品资料后台</h2>
@@ -11658,6 +11676,7 @@ class CatalogApplication:
               </div>
             </article>
             {billing_entry}
+            {library_entry}
           </div>
           <footer class="modules-home-watermark" aria-hidden="true"><span>远山含黛色，玲珑晓楼阁</span></footer>
         </div>

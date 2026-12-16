@@ -212,6 +212,7 @@ def catalog_source_fingerprint() -> str:
         root_dir / "scripts" / "verify_replenishment_deployment.sh",
     ]
     source_paths.extend(sorted((root_dir / "catalog_backend").glob("*.py")))
+    source_paths.extend(sorted((root_dir / "catalog_backend" / "document_library").glob("*.py")))
     source_paths.extend(sorted((root_dir / "catalog_backend" / "assets").glob("**/*")))
     digest = hashlib.sha256()
     for source_path in source_paths:
