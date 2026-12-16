@@ -1,4 +1,5 @@
 import hashlib
+import json
 import io
 import re
 import sqlite3
@@ -151,7 +152,8 @@ class LibraryRouteTests(unittest.TestCase):
         self.assertNotIn('name="type"', listing)
         self.assertNotIn("<th>类型</th>", listing)
         self.assertIn('class="library-search-upload library-search-upload--paired"', listing)
-        self.assertIn('class="library-size-upload">上传尺寸表', listing)
+        self.assertIn('class="library-size-upload">新增尺寸表', listing)
+        self.assertIn("批量更新尺寸表", listing)
         self.assertLess(listing.index('name="document"'), listing.index('name="codes"'))
         readonly = self.request("/document-library", cookie=self.b)["body"].decode()
         self.assertNotIn('class="library-search-upload library-search-upload--paired"', readonly)
@@ -161,7 +163,8 @@ class LibraryRouteTests(unittest.TestCase):
         duplicate = self.upload("size", "duplicate.xlsx", data)
         self.assertTrue(duplicate["status"].startswith("400"))
         target = "/document-library?kind=size&id=1&action="
-        self.assertEqual(self.request(target + "original", cookie=self.b)["body"], data)
+        self.assertEqual(self.request(target + "original", cookie=self.a)["body"], data)
+        self.assertTrue(self.request(target + "original", cookie=self.b)["status"].startswith("403"))
         for cookie, expected in ((self.b, "403"), (self.a, "302")):
             response = self.request(target + "link", method="POST", cookie=cookie,
                                     body=urlencode({"csrf": self.csrf, "codes": "TEST0 NEW0"}).encode())
@@ -169,6 +172,60 @@ class LibraryRouteTests(unittest.TestCase):
         response = self.request("/document-library?kind=size&action=export&codes=NEW0,TEST1", cookie=self.b)
         self.assertEqual(set(charts.blocks(charts.read(response["body"]))), {"new0", "test1"})
         self.assertEqual(self.request("/api/products", cookie=self.a)["body"], before)
+
+    def test_cross_batch(self):
+        blocks = list(charts.blocks(charts.read(workbook())).values())
+        first = charts.export([("A001", blocks[0]), ("A002", blocks[1])])
+        second = charts.export([("B008", blocks[2])])
+        self.upload("size", "first.xlsx", first)
+        self.upload("size", "second.xlsx", second)
+        path = "/document-library?kind=size&action="
+
+        def submit(data, token=""):
+            return self.request(path + "batch-update", cookie=self.a, method="POST",
+                                content_type="multipart/form-data; boundary=----WebKitFormBoundaryCatalogTest",
+                                body=self.fixture.build_multipart("document", "update.xlsx", data,
+                                    extra_fields={"csrf": self.csrf, "confirmation": token}))
+
+        def original(i):
+            return self.request(path + "original&id=" + str(i), cookie=self.a)["body"]
+
+        self.assertTrue(submit(workbook())["status"].startswith("400"))
+        export = self.request(path + "export", cookie=self.b)["body"]
+        self.assertFalse(json.loads(submit(export)["body"])["changed"])
+        book = charts.read(export)
+        book.active["C3"], book.active["C25"] = 45, 46
+        output = io.BytesIO()
+        book.save(output)
+        data = output.getvalue()
+        review = json.loads(submit(data)["body"])
+        self.assertEqual(review["changed"], ["A001", "B008"])
+        self.assertEqual(review["unchanged"], ["A002"])
+        self.assertEqual(original(1), first)
+        self.assertTrue(submit(export, review["confirmation"])["status"].startswith("400"))
+        self.assertTrue(json.loads(submit(data, review["confirmation"])["body"])["saved"])
+        self.assertEqual([original(i) for i in (1, 2, 3)], [data, first, data])
+        self.assertEqual(self.request(path + "history-file&id=1&event=1", cookie=self.a)["body"], first)
+        self.assertTrue(submit(data, review["confirmation"])["status"].startswith("400"))
+        self.request(path + "link&id=1", cookie=self.a, method="POST",
+                     body=urlencode({"csrf": self.csrf, "codes": "A001 NEW"}).encode())
+        conflict = charts.export([("A001", blocks[0]), ("NEW", blocks[2])])
+        self.assertIn("共用尺寸表", submit(conflict)["body"].decode())
+
+    def test_read_only_roles(self):
+        self.upload("size", "styles.xlsx", workbook())
+        self.upload("report", "file.pdf", b"%PDF-1.4\n%%EOF", codes="A001")
+        for cookie in (self.b, self.fixture.login("admin_reviewer", "demo123"),
+                       self.fixture.login("c_viewer", "demo123")):
+            for kind, key in (("size", 1), ("report", 5)):
+                path = f"/document-library?kind={kind}&id={key}&action="
+                listing = self.request(path, cookie=cookie)["body"].decode()
+                self.assertNotIn("action=original", listing)
+                self.assertNotIn("action=manage", listing)
+                self.assertNotIn('name="document"', listing)
+                for action in ("original", "history-file", "manage", "preview" if kind == "size" else "upload"):
+                    self.assertTrue(self.request(path + action, cookie=cookie)["status"].startswith("403"))
+                self.assertEqual(self.request(path + "export", cookie=cookie)["status"], "200 OK")
 
     def test_report_batch_requires_mapping_and_links_by_file(self):
         page = self.request("/document-library?kind=report", cookie=self.a)["body"]

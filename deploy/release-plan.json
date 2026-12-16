@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "application": "catalog",
-  "base_commit": "33c632f56a821a10e158402227b9c1c346c9cd58",
-  "repository_base_commit": "33c632f56a821a10e158402227b9c1c346c9cd58",
+  "base_commit": "d6b3c2553f5a0ea089bd5171ae48a39be4d8e20c",
+  "repository_base_commit": "d6b3c2553f5a0ea089bd5171ae48a39be4d8e20c",
   "database_migration": false,
   "reviewed_paths": [
-    "catalog_backend/document_library/aliases.py",
+    "catalog_backend/document_library/batch.py",
     "catalog_backend/document_library/routes.py",
     "catalog_backend/document_library/test_library.py",
     "deploy/release-plan.json"
   ],
-  "reason": "Catalog size charts derive aliases from read-only product relationships. No source data or schema changes."
+  "reason": "Catalog document library reviewed size updates and department A maintenance permissions. No schema changes."
 }

@@ -11,7 +11,7 @@ from urllib.parse import quote, urlencode
 
 from catalog_backend.concurrency import FileSlotPool, TaskCapacityError
 from openpyxl import Workbook
-from . import aliases, charts, store
+from . import aliases, batch, charts, store
 
 
 URL = "/document-library"
@@ -58,7 +58,9 @@ def handle(app, environ, start, user, query, method):
     kind = query.get("kind", "size")
     if kind not in LABELS or kind == "report" and user["department"] == "DESIGN":
         return page('<section class="panel">当前账号无权访问该资料。</section>', "403 Forbidden")
-    writer = user["department"] in {"A", "ADMIN"} and not user.get("monitor_department")
+    writer = user["department"] == "A" and not user.get("monitor_department")
+    if not writer and action_forbidden(query.get("action", ""), kind):
+        return page("仅跟单部可以使用此功能。", "403 Forbidden")
     root = Path(app.db_path).parent / "document-library"
     href = f"{URL}?kind={kind}"
     action = query.get("action", "")
@@ -113,7 +115,7 @@ def handle(app, environ, start, user, query, method):
                     return page("请重新打开资料库后再试。", "403 Forbidden")
                 actor = user["username"]
                 if action in {"link", "delete", "restore", "split"}:
-                    if not record or (action == "restore" and user["department"] != "ADMIN") or (
+                    if not record or (
                         not record["active"] and action != "restore"
                     ):
                         return page("无权执行此操作。", "403 Forbidden")
@@ -140,7 +142,9 @@ def handle(app, environ, start, user, query, method):
                     if action != "link":
                         conn.execute("UPDATE records SET active=? WHERE id=?", (int(action == "restore"), record_id))
                     store.audit(conn, record_id, actor, {"link": "调整关联", "delete": "停用", "restore": "恢复"}[action])
-                elif action == "upload":
+                elif action in {"upload", "batch-update"}:
+                    if action == "batch-update" and (kind != "size" or record_id):
+                        raise ValueError("批量更新仅适用于尺寸表。")
                     if record and not record["active"]:
                         raise ValueError("请先恢复已停用资料。")
                     file = files.get("document")
@@ -187,6 +191,10 @@ def handle(app, environ, start, user, query, method):
                         if any(cell.data_type == "f" for _, _, sheet, row in parsed.values()
                                for cells in sheet.iter_rows(min_row=row, max_row=row + 9) for cell in cells):
                             raise ValueError("尺寸表中含公式，请先在 Excel 中粘贴为值。")
+                        if action == "batch-update":
+                            review = batch.update(conn, app.db_path, parsed, name, data, actor,
+                                                  str(app.session_secret) + csrf, form.get("confirmation"))
+                            return app.json_response(start, review or {"saved": True})
                         items = [(code, chart_type, store.codes_for(conn, record_id) if record else [code])
                                  for code, chart_type, _, _ in parsed.values()]
                     else:
@@ -250,9 +258,16 @@ def handle(app, environ, start, user, query, method):
             return page(listing(conn, kind, href, where, params, query, selected, writer, csrf,
                                 show_report=user["department"] != "DESIGN", conflicts=conflicts))
     except (ValueError, OverflowError) as exc:
+        if action == "batch-update":
+            return app.json_response(start, {"error": str(exc)}, "400 Bad Request")
         return page(f'<section class="panel">{ESC(str(exc))} <a href="{href}">返回资料库</a></section>', "400 Bad Request")
     except (TaskCapacityError, sqlite3.OperationalError):
         return page('<section class="panel">资料库暂时繁忙或不可用，请稍后重试。</section>', "503 Service Unavailable")
+
+
+def action_forbidden(action, kind):
+    return action in {"original", "history-file", "manage", "upload", "batch-update"} or (
+        action == "preview" and kind == "size")
 
 
 def download(conn, start, page, kind, rows, selected, action):
@@ -424,9 +439,10 @@ def upload(href, csrf, kind, replace=False):
                 f'<input type="hidden" name="csrf" value="{csrf}">'
                 '<div class="library-file-row"><input type="file" name="document" '
                 'accept=".xlsx" aria-label="选择尺寸表文件" required></div>'
-                '<div class="library-search-actions"><button type="submit" class="library-size-upload">'
-                f'上传尺寸表</button><a class="pill library-template-link" href="{href}&amp;action=size-template">'
-                '下载尺寸表模板</a></div></form>')
+                '<div class="library-size-actions"><button type="submit" class="library-size-upload">新增尺寸表</button>'
+                '<button type="button" id="library-update">批量更新尺寸表</button>'
+                f'<a class="pill" href="{href}&amp;action=size-template">下载尺寸表模板</a></div></form>'
+                + batch.REVIEW)
     return (f'<form action="{href}&amp;action=upload" method="post" enctype="multipart/form-data">'
             f'<input type="hidden" name="csrf" value="{csrf}">{fields}'
             f'<div class="tools"><input type="file" name="document" accept="{accept}" required>'
@@ -443,7 +459,7 @@ def manage(conn, href, record, user, csrf):
         history.append(f'<li>{ESC(event["created_at"])} UTC · {ESC(event["actor"])} · {event["action"]}'
                        f' · {ESC(event["codes"])} <a href="{href}&amp;action=history-file&amp;event={event["id"]}">原件</a></li>')
     restore = (f'<form method="post" action="{href}&amp;action=restore">{hidden}<button>恢复</button></form>'
-               if user["department"] == "ADMIN" and not record["active"] else "")
+               if not record["active"] else "")
     split = (f'<form method="post" action="{href}&amp;action=split">{hidden}'
              '<label class="field">拆分指定款号<textarea name="codes" required></textarea></label>'
              '<button>拆分为独立尺寸表</button></form>'
@@ -482,7 +498,9 @@ def listing(conn, kind, href, where, params, query, selected, writer, csrf, show
         links = (aliases if kind == "size" else store).codes_for(conn, row["id"])
         visible = [code for code in links if kind == "size" or not selected or code.upper() in requested]
         preview = f"chart-preview&amp;{filters}" if kind == "size" else "preview"
-        actions = f'<a href="{target}&amp;action={preview}">预览</a> <a href="{target}&amp;action=original">原件</a>'
+        actions = f'<a href="{target}&amp;action={preview}">预览</a>'
+        if writer:
+            actions += f' <a href="{target}&amp;action=original">原件</a>'
         if kind == "size":
             actions += f' <a href="{target}&amp;action=export&amp;{filters}">平台 Excel</a>'
         if writer:
@@ -524,7 +542,12 @@ def listing(conn, kind, href, where, params, query, selected, writer, csrf, show
       }}
       .library-search-actions button {{ grid-column: 2; }}
       .library-search-actions a {{ justify-self: end; }}
-      .library-search-actions .library-template-link {{ grid-column: 3; text-align: center; }}
+      .library-size-actions {{
+        display:flex; gap:8px; align-items:center; justify-content:center; flex-wrap:wrap; margin:12px 0 16px;
+      }}
+      .library-size-actions button {{ width:9rem; height:48px; font-size:16px; padding:0 6px; }}
+      #library-review {{ width:min(480px,90vw); border:0; border-radius:18px; padding:24px; }}
+      #library-review p {{ white-space:pre-line; max-height:50vh; overflow:auto; }}
       .library-report-file-pair {{
         display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px;
       }}
