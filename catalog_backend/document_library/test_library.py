@@ -1,3 +1,4 @@
+import hashlib
 import io
 import re
 import unittest
@@ -70,6 +71,20 @@ class LibraryRouteTests(unittest.TestCase):
             cookie=self.a, content_type="multipart/form-data; boundary=----WebKitFormBoundaryCatalogTest",
             body=self.fixture.build_multipart("document", name, data, extra_fields={"csrf": self.csrf, **fields}),
         )
+
+    def test_size_template_download(self):
+        path = "/document-library?kind=size&action=size-template"
+        self.assertIn("下载尺寸表模板".encode(), self.request("/document-library", cookie=self.a)["body"])
+        self.assertNotIn(b"action=size-template", self.request("/document-library", cookie=self.b)["body"])
+        self.assertTrue(self.request(path)["status"].startswith("302"))
+        self.assertTrue(self.request(path, cookie=self.b)["status"].startswith("403"))
+        response = self.request(path, cookie=self.a)
+        self.assertEqual(response["status"], "200 OK")
+        headers = dict(response["headers"])
+        self.assertEqual(headers["Content-Type"], "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        self.assertTrue(headers["Content-Disposition"].startswith("attachment;"))
+        self.assertEqual(hashlib.sha256(response["body"]).hexdigest(),
+                         "4680a095382edb14baf21211fedcb54db5eff59f0be7bad3fe099ea9151b4724")
 
     def test_import_alias_export_and_password_scope(self):
         self.assertTrue(self.request("/document-library")["status"].startswith("302"))

@@ -18,6 +18,8 @@ URL = "/document-library"
 TITLE = "尺寸表检测报告"
 LABELS = {"size": "尺寸表", "report": "检测报告"}
 LIMIT = 20 * 1024 * 1024
+SIZE_TEMPLATE = Path(__file__).resolve().parents[1] / "assets" / "size-chart-template.xlsx"
+XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 ESC = html.escape
 
 
@@ -63,6 +65,12 @@ def handle(app, environ, start, user, query, method):
     try:
         if method not in {"GET", "POST"}:
             return page("不支持此操作。", "405 Method Not Allowed")
+        if action == "size-template":
+            if method != "GET":
+                return page("不支持此操作。", "405 Method Not Allowed")
+            if kind != "size" or not writer:
+                return page("当前账号无权下载该模板。", "403 Forbidden")
+            return binary(start, SIZE_TEMPLATE.read_bytes(), "尺码表-模板.xlsx", XLSX_TYPE)
         if method == "POST" and not writer:
             return page("当前账号没有维护权限。", "403 Forbidden")
         pool = FileSlotPool(root / "locks", "document-library", 2, wait_seconds=0)
@@ -283,7 +291,8 @@ def upload(href, csrf, kind, replace=False):
                 '<div class="library-file-row"><input type="file" name="document" '
                 'accept=".xlsx" aria-label="选择尺寸表文件" required></div>'
                 '<div class="library-search-actions"><button type="submit" class="library-size-upload">'
-                '上传尺寸表</button></div></form>')
+                f'上传尺寸表</button><a class="pill library-template-link" href="{href}&amp;action=size-template">'
+                '下载尺寸表模板</a></div></form>')
     return (f'<form action="{href}&amp;action=upload" method="post" enctype="multipart/form-data">'
             f'<input type="hidden" name="csrf" value="{csrf}">{fields}'
             f'<div class="tools"><input type="file" name="document" accept="{accept}" required>'
@@ -380,6 +389,7 @@ def listing(conn, kind, href, where, params, query, selected, writer, csrf, show
       }}
       .library-search-actions button {{ grid-column: 2; }}
       .library-search-actions a {{ justify-self: end; }}
+      .library-search-actions .library-template-link {{ grid-column: 3; text-align: center; }}
       .library-search-upload--paired .library-search-actions button {{
         height: 48px; font-size: 16px; padding: 0 8px; white-space: nowrap;
       }}
