@@ -50,13 +50,16 @@ def binary(start, data, name, content_type, inline=False):
 
 
 def handle(app, environ, start, user, query, method):
-    def page(body, status="200 OK"):
-        back_href = f"{URL}?kind={query.get('kind', 'size')}"
+    kind = query.get("kind", "size")
+    action = query.get("action", "")
+
+    def page(body, status="200 OK", *, back_href=None):
+        if back_href is None:
+            back_href = f"{URL}?kind={kind}" if action and kind in LABELS else "/modules"
         return app.html_response(start, app.page(TITLE, body, user, back_href=back_href), status)
 
     if not allowed(user):
         return page('<section class="panel">当前账号无权访问资料库。</section>', "403 Forbidden")
-    kind = query.get("kind", "size")
     if kind not in LABELS or kind == "report" and user["department"] == "DESIGN":
         return page('<section class="panel">当前账号无权访问该资料。</section>', "403 Forbidden")
     writer = user["department"] in {"A", "ADMIN"} and not user.get("monitor_department")
@@ -64,7 +67,6 @@ def handle(app, environ, start, user, query, method):
         return page("仅跟单部和管理员可以使用此功能。", "403 Forbidden")
     root = Path(app.db_path).parent / "document-library"
     href = f"{URL}?kind={kind}"
-    action = query.get("action", "")
     session = environ.get("HTTP_COOKIE", "")
     csrf = hmac.new(str(app.session_secret).encode(), f"document-library:{user['id']}:{session}".encode(),
                     hashlib.sha256).hexdigest()
@@ -257,7 +259,8 @@ def handle(app, environ, start, user, query, method):
                     return page("当前账号没有维护权限。", "403 Forbidden")
                 return page(manage(conn, href, record, user, csrf))
             return page(listing(conn, kind, href, where, params, query, selected, writer, csrf,
-                                show_report=user["department"] != "DESIGN", conflicts=conflicts))
+                                show_report=user["department"] != "DESIGN", conflicts=conflicts),
+                        back_href="/modules")
     except (ValueError, OverflowError) as exc:
         if action == "batch-update":
             return app.json_response(start, {"error": str(exc)}, "400 Bad Request")

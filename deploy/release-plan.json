@@ -1,12 +1,13 @@
 {
   "schema": 1,
   "application": "catalog",
-  "base_commit": "30abade6253fbfd5c7dbc1e2778b61f0ebd2d11b",
-  "repository_base_commit": "30abade6253fbfd5c7dbc1e2778b61f0ebd2d11b",
+  "base_commit": "0cecc93f0da7e46f8f1dd5fd8640c2c73ff1ea7e",
+  "repository_base_commit": "0cecc93f0da7e46f8f1dd5fd8640c2c73ff1ea7e",
   "database_migration": false,
   "reviewed_paths": [
     "catalog_backend/document_library/routes.py",
+    "catalog_backend/document_library/test_library.py",
     "deploy/release-plan.json"
   ],
-  "reason": "Show dates without times in document library lists."
+  "reason": "Restore navigation from document library listings to the catalog home."
 }

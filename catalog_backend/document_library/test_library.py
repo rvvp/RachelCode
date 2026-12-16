@@ -237,12 +237,18 @@ class LibraryRouteTests(unittest.TestCase):
 
     def test_action_pages_return_to_the_matching_library_home(self):
         self.upload("size", "styles.xlsx", workbook())
-        self.upload("report", "file.pdf", b"%PDF-1.4\\n%%EOF", codes="A001")
-        for kind, action, record_id in (("size", "manage", 1), ("report", "preview", 2)):
+        self.upload("report", "file.pdf", b"%PDF-1.4\n%%EOF", codes="A001")
+        for path in ("", "?kind=size", "?kind=report", "?kind=size&codes=A001"):
+            response = self.request("/document-library" + path, cookie=self.a)["body"].decode()
+            self.assertIn('class="page-back-link" href="/modules"', response)
+        for kind, action, record_id in (("size", "manage", 1), ("size", "chart-preview", 1),
+                                        ("report", "manage", 5)):
             response = self.request(
                 f"/document-library?kind={kind}&id={record_id}&action={action}", cookie=self.a
-            )["body"].decode()
-            self.assertIn(f'href="/document-library?kind={kind}"', response)
+            )
+            self.assertEqual(response["status"], "200 OK")
+            self.assertIn(f'class="page-back-link" href="/document-library?kind={kind}"',
+                          response["body"].decode())
 
     def test_report_batch_requires_mapping_and_links_by_file(self):
         page = self.request("/document-library?kind=report", cookie=self.a)["body"]
