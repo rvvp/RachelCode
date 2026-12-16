@@ -276,11 +276,18 @@ def upload(href, csrf, kind, replace=False):
               if kind == "report" else "")
     label = "替换文件" if replace else f"上传{LABELS[kind]}"
     accept = ".pdf" if kind == "report" else ".xlsx"
-    button_class = ' class="library-size-upload"' if kind == "size" and not replace else ""
+    if kind == "size" and not replace:
+        return (f'<form class="library-size-upload-form" action="{href}&amp;action=upload" '
+                'method="post" enctype="multipart/form-data">'
+                f'<input type="hidden" name="csrf" value="{csrf}">'
+                '<div class="library-file-row"><input type="file" name="document" '
+                'accept=".xlsx" aria-label="选择尺寸表文件" required></div>'
+                '<div class="library-search-actions"><button type="submit" class="library-size-upload">'
+                '上传尺寸表</button></div></form>')
     return (f'<form action="{href}&amp;action=upload" method="post" enctype="multipart/form-data">'
             f'<input type="hidden" name="csrf" value="{csrf}">{fields}'
             f'<div class="tools"><input type="file" name="document" accept="{accept}" required>'
-            f'<button{button_class}>{label}</button></div></form>')
+            f'<button>{label}</button></div></form>')
 
 
 def manage(conn, href, record, user, csrf):
@@ -358,18 +365,29 @@ def listing(conn, kind, href, where, params, query, selected, writer, csrf, show
         )
     return f"""
     <style>
+      .library-search-upload--paired {{
+        display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px;
+      }}
+      .library-search-upload--paired textarea {{
+        display: block; height: 112px; resize: none;
+      }}
+      .library-file-row {{ display: flex; align-items: flex-start; min-height: 112px; }}
       .library-search-actions {{
         display: grid; grid-template-columns: minmax(0, 1fr) max(20%, 7rem) minmax(0, 1fr);
         align-items: center; gap: 8px; margin: 12px 0 16px;
       }}
       .library-search-actions button {{ grid-column: 2; }}
       .library-search-actions a {{ justify-self: end; }}
-      .library-size-upload {{ width: max(20%, 7rem); }}
+      @media (max-width: 600px) {{
+        .library-search-upload--paired {{ grid-template-columns: minmax(0, 1fr); gap: 0; }}
+        .library-file-row {{ min-height: 0; }}
+      }}
       .library-batch-tools #library-select {{
         width: auto; border: 0; box-shadow: none;
       }}
     </style>
     <section class="panel"><h1>{TITLE}</h1><div class="tools">{tabs}</div>
+      <div class="library-search-upload{' library-search-upload--paired' if writer and kind == 'size' else ''}">
       <form action="{URL}" method="get"><input type="hidden" name="kind" value="{kind}">
         <textarea name="codes" aria-label="款号" placeholder="输入单个或多个款号">{ESC(query.get("codes", ""))}</textarea>
         <div class="library-search-actions">
@@ -377,6 +395,7 @@ def listing(conn, kind, href, where, params, query, selected, writer, csrf, show
         </div>
       </form>
       {upload(href, csrf, kind) if writer else ""}
+      </div>
     </section>
     <section class="panel" style="margin-top:16px">
       <h2>{LABELS[kind]}列表</h2>

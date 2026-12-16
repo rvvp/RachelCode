@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "application": "catalog",
-  "base_commit": "35459fbaa5ed074d6e7b00d6d22645f21a770de1",
-  "repository_base_commit": "35459fbaa5ed074d6e7b00d6d22645f21a770de1",
+  "base_commit": "fa15d45fcf2584f84422d291e2352b75902f37c0",
+  "repository_base_commit": "fa15d45fcf2584f84422d291e2352b75902f37c0",
   "database_migration": false,
   "reviewed_paths": [
     "catalog_backend/document_library/routes.py",
     "deploy/release-plan.json"
   ],
-  "reason": "Catalog-only document library search and action layout. No schema, dependency or other application changes."
+  "reason": "Catalog-only size chart search and upload layout. No schema, dependency or other application changes."
 }
