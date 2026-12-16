@@ -77,6 +77,12 @@ class LibraryRouteTests(unittest.TestCase):
         data = workbook()
         result = self.upload("size", "four.xlsx", data)
         self.assertTrue(result["status"].startswith("302"), result["status"])
+        listing = self.request("/document-library?codes=TEST0&type=下装", cookie=self.a)["body"].decode()
+        self.assertNotIn('name="type"', listing)
+        self.assertIn("<td>上装+连衣裙</td>", listing)
+        self.assertIn('class="library-size-upload">上传尺寸表', listing)
+        self.assertIn('id="library-select" class="pill"', listing)
+        self.assertLess(listing.index('id="library-select"'), listing.index('id="library-selected"'))
         duplicate = self.upload("size", "duplicate.xlsx", data)
         self.assertTrue(duplicate["status"].startswith("400"))
         target = "/document-library?kind=size&id=1&action="

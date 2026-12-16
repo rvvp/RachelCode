@@ -144,9 +144,6 @@ def handle(app, environ, start, user, query, method):
             selected = codes(query.get("codes", ""))
             conditions = ["r.kind=?", "r.active=1"]
             params = [kind]
-            if kind == "size" and query.get("type") in charts.TYPES:
-                conditions.append("r.chart_type=?")
-                params.append(query["type"])
             if selected:
                 conditions.append("EXISTS(SELECT 1 FROM links l WHERE l.record_id=r.id AND l.code IN (" +
                                   ",".join("?" for _ in selected) + "))")
@@ -279,10 +276,11 @@ def upload(href, csrf, kind, replace=False):
               if kind == "report" else "")
     label = "替换文件" if replace else f"上传{LABELS[kind]}"
     accept = ".pdf" if kind == "report" else ".xlsx"
+    button_class = ' class="library-size-upload"' if kind == "size" and not replace else ""
     return (f'<form action="{href}&amp;action=upload" method="post" enctype="multipart/form-data">'
             f'<input type="hidden" name="csrf" value="{csrf}">{fields}'
             f'<div class="tools"><input type="file" name="document" accept="{accept}" required>'
-            f'<button>{label}</button></div></form>')
+            f'<button{button_class}>{label}</button></div></form>')
 
 
 def manage(conn, href, record, user, csrf):
@@ -316,7 +314,7 @@ def listing(conn, kind, href, where, params, query, selected, writer, csrf, show
     current = max(1, min(pages, int(query.get("page") or 1)))
     rows = conn.execute("SELECT r.* FROM records r WHERE " + where + " ORDER BY r.id DESC LIMIT 100 OFFSET ?",
                         [*params, (current - 1) * 100]).fetchall()
-    filters = ESC(urlencode({"codes": query.get("codes", ""), "type": query.get("type", "")}))
+    filters = ESC(urlencode({"codes": query.get("codes", "")}))
     matches = set()
     if selected:
         matches = {r[0].casefold() for r in conn.execute(
@@ -348,8 +346,6 @@ def listing(conn, kind, href, where, params, query, selected, writer, csrf, show
     tabs = f'<a class="pill" href="{URL}?kind=size">尺寸表</a>'
     if show_report:
         tabs += f' <a class="pill" href="{URL}?kind=report">检测报告</a>'
-    options = "".join(f'<option{" selected" if k == query.get("type") else ""}>{ESC(k)}</option>' for k in charts.TYPES)
-    select = f'<select name="type" aria-label="尺寸表类型"><option value="">全部类型</option>{options}</select>' if kind == "size" else ""
     pagination = " ".join(
         f'<a class="pill" href="{href}&amp;{filters}&amp;page={i}">{i}</a>'
         for i in range(max(1, current - 2), min(pages, current + 2) + 1)
@@ -362,24 +358,20 @@ def listing(conn, kind, href, where, params, query, selected, writer, csrf, show
         )
     return f"""
     <style>
-      .library-search-fields {{ display: grid; gap: 12px; align-items: start; }}
-      .library-search-fields--typed {{ grid-template-columns: minmax(0, 1fr) minmax(0, 22%); }}
       .library-search-actions {{
         display: grid; grid-template-columns: minmax(0, 1fr) max(20%, 7rem) minmax(0, 1fr);
         align-items: center; gap: 8px; margin: 12px 0 16px;
       }}
       .library-search-actions button {{ grid-column: 2; }}
       .library-search-actions a {{ justify-self: end; }}
-      @media (max-width: 600px) {{
-        .library-search-fields--typed {{ grid-template-columns: minmax(0, 1fr) minmax(0, 40%); }}
+      .library-size-upload {{ width: max(20%, 7rem); }}
+      .library-batch-tools #library-select {{
+        width: auto; border: 0; box-shadow: none;
       }}
     </style>
     <section class="panel"><h1>{TITLE}</h1><div class="tools">{tabs}</div>
       <form action="{URL}" method="get"><input type="hidden" name="kind" value="{kind}">
-        <div class="library-search-fields{' library-search-fields--typed' if select else ''}">
-          <textarea name="codes" aria-label="款号" placeholder="输入单个或多个款号">{ESC(query.get("codes", ""))}</textarea>
-          {select}
-        </div>
+        <textarea name="codes" aria-label="款号" placeholder="输入单个或多个款号">{ESC(query.get("codes", ""))}</textarea>
         <div class="library-search-actions">
           <button type="submit">搜索筛选</button><a href="{href}">清空筛选</a>
         </div>
@@ -391,8 +383,8 @@ def listing(conn, kind, href, where, params, query, selected, writer, csrf, show
       <p>共 {count} 条 · 第 {current} / {pages} 页</p>
       {f'<p>未匹配款号：{ESC(missing)}</p>' if missing else ""}
       {hints}
-      <div class="tools">
-        <button id="library-select" type="button">勾选本页</button>
+      <div class="tools library-batch-tools">
+        <button id="library-select" class="pill" type="button">勾选本页</button>
         <a id="library-selected" class="pill" href="{href}&amp;action=export&amp;{filters}">下载勾选</a>
         <a class="pill" href="{href}&amp;action=export&amp;{filters}">下载全部筛选结果</a>
       </div>

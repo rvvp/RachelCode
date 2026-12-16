@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "application": "catalog",
-  "base_commit": "44cfe75cdab57d399e46c3697a02697f808f0cf6",
-  "repository_base_commit": "44cfe75cdab57d399e46c3697a02697f808f0cf6",
+  "base_commit": "35459fbaa5ed074d6e7b00d6d22645f21a770de1",
+  "repository_base_commit": "35459fbaa5ed074d6e7b00d6d22645f21a770de1",
   "database_migration": false,
   "reviewed_paths": [
     "catalog_backend/document_library/routes.py",
     "deploy/release-plan.json"
   ],
-  "reason": "Catalog-only document library search layout and clear-filter label. No schema, dependency or other application changes."
+  "reason": "Catalog-only document library search and action layout. No schema, dependency or other application changes."
 }
