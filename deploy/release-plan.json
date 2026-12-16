@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "application": "catalog",
-  "base_commit": "b0fa3e2978e624720bc9a5a0bafe165080e155bb",
-  "repository_base_commit": "b0fa3e2978e624720bc9a5a0bafe165080e155bb",
+  "base_commit": "30abade6253fbfd5c7dbc1e2778b61f0ebd2d11b",
+  "repository_base_commit": "30abade6253fbfd5c7dbc1e2778b61f0ebd2d11b",
   "database_migration": false,
   "reviewed_paths": [
     "catalog_backend/document_library/routes.py",
     "deploy/release-plan.json"
   ],
-  "reason": "Align size chart upload and search controls."
+  "reason": "Show dates without times in document library lists."
 }

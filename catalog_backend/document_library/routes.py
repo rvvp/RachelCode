@@ -513,7 +513,7 @@ def listing(conn, kind, href, where, params, query, selected, writer, csrf, show
         items.append(f'<tr><td><input type="checkbox" value="{row["id"]}" aria-label="选择资料"></td>'
                      f'<td>{ESC(row["source_code"] if kind == "size" else row["title"])}</td>'
                      f'{detail}<td>{ESC("、".join(visible))}</td>'
-                     f'<td>{ESC(latest["created_at"])} UTC · {ESC(latest["actor"])}</td><td>{actions}</td></tr>')
+                     f'<td>{ESC(latest["created_at"][:10])} · {ESC(latest["actor"])}</td><td>{actions}</td></tr>')
     tabs = f'<a class="pill" href="{URL}?kind=size">尺寸表</a>'
     if show_report:
         tabs += f' <a class="pill" href="{URL}?kind=report">检测报告</a>'
