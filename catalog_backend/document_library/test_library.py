@@ -115,6 +115,38 @@ class LibraryRouteTests(unittest.TestCase):
         self.assertEqual(set(charts.blocks(charts.read(response["body"]))), {"new0", "test1"})
         self.assertEqual(self.request("/api/products", cookie=self.a)["body"], before)
 
+    def test_report_batch_links_by_file_and_rolls_back_invalid_batch(self):
+        page = self.request("/document-library?kind=report", cookie=self.a)["body"]
+        self.assertIn(b'accept=".pdf" multiple', page)
+        boundary = "----WebKitFormBoundaryCatalogTest"
+
+        def submit(last_code):
+            fields = {"csrf": self.csrf, "batch": "1", "codes_0": "A001 A002",
+                      "codes_1": "A001", "codes_2": last_code}
+            parts = [self.fixture.build_multipart("document", name, data, extra_fields=fields if not i else None)
+                     for i, (name, data) in enumerate((
+                         ("A001面料报告.pdf", b"%PDF-1.4\nFabric\n%%EOF"),
+                         ("A001里料报告.pdf", b"%PDF-1.4\nLining\n%%EOF"),
+                         ("B538.pdf", b"%PDF-1.4\nB538\n%%EOF"),
+                     ))]
+            end = f"--{boundary}--\r\n".encode()
+            body = b"".join(part.removesuffix(end) for part in parts) + end
+            return self.request("/document-library?kind=report&action=upload", method="POST", cookie=self.a,
+                                content_type=f"multipart/form-data; boundary={boundary}",
+                                body=body)
+
+        def results(code):
+            return self.request(f"/document-library?kind=report&codes={code}", cookie=self.b)["body"].decode()
+
+        self.assertTrue(submit("")["status"].startswith("400"))
+        self.assertNotIn("A001面料报告.pdf", results("A001"))
+        self.assertTrue(submit("B538")["status"].startswith("302"))
+        self.assertIn("A001面料报告.pdf", results("A001"))
+        self.assertIn("A001里料报告.pdf", results("A001"))
+        self.assertNotIn("A001里料报告.pdf", results("A002"))
+        self.assertIn("B538.pdf", results("B538"))
+        self.assertNotIn("B538.pdf", results("A001"))
+
     def test_report_access_has_no_channel_filter(self):
         data = b"%PDF-1.4\n%%EOF\n"
         self.assertTrue(self.upload("report", "report.pdf", data, codes="UNKNOWN1 UNKNOWN2")["status"].startswith("302"))
@@ -127,3 +159,35 @@ class LibraryRouteTests(unittest.TestCase):
         design = self.fixture.login("library_design", "demo123")
         self.assertTrue(self.request(path, cookie=design)["status"].startswith("403"))
         self.assertNotIn(b"kind=report", self.request("/document-library", cookie=design)["body"])
+
+    def test_report_batch_excel_mapping_matches_full_file_name(self):
+        boundary = "----WebKitFormBoundaryCatalogTest"
+        end = f"--{boundary}--\r\n".encode()
+        path = "/document-library?kind=report"
+        template = self.request(path + "&action=report-mapping-template", cookie=self.a)
+        self.assertEqual(template["status"], "200 OK")
+        self.assertTrue(self.request(path + "&action=report-mapping-template", cookie=self.b)["status"].startswith("403"))
+        book = charts.read(template["body"])
+        self.assertEqual([cell.value for cell in book.active[1]], ["PDF 文件名", "适用款号"])
+        fabric, lining = "A001面料报告.pdf", "A001里料报告.pdf"
+
+        def submit(second_name):
+            book.active["A2"], book.active["B2"] = lining, "A001"
+            book.active["A3"], book.active["B3"] = second_name, "A001 A002"
+            output = io.BytesIO()
+            book.save(output)
+            parts = [
+                self.fixture.build_multipart("document", fabric, b"%PDF-1.4\n%%EOF",
+                                             extra_fields={"csrf": self.csrf, "batch": "1"}),
+                self.fixture.build_multipart("document", lining, b"%PDF-1.4\n%%EOF"),
+                self.fixture.build_multipart("mapping", "mapping.xlsx", output.getvalue()),
+            ]
+            return self.request(path + "&action=upload", cookie=self.a, method="POST",
+                                content_type=f"multipart/form-data; boundary={boundary}",
+                                body=b"".join(part.removesuffix(end) for part in parts) + end)
+
+        self.assertTrue(submit("typo.pdf")["status"].startswith("400"))
+        self.assertTrue(submit(fabric)["status"].startswith("302"))
+        result = self.request(path + "&codes=A002", cookie=self.b)["body"].decode()
+        self.assertIn(fabric, result)
+        self.assertNotIn(lining, result)

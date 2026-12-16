@@ -18,6 +18,7 @@ URL = "/document-library"
 TITLE = "尺寸表检测报告"
 LABELS = {"size": "尺寸表", "report": "检测报告"}
 LIMIT = 20 * 1024 * 1024
+REPORT_BATCH_LIMIT = 50
 SIZE_TEMPLATE = Path(__file__).resolve().parents[1] / "assets" / "size-chart-template.xlsx"
 XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 ESC = html.escape
@@ -71,6 +72,22 @@ def handle(app, environ, start, user, query, method):
             if kind != "size" or not writer:
                 return page("当前账号无权下载该模板。", "403 Forbidden")
             return binary(start, SIZE_TEMPLATE.read_bytes(), "尺码表-模板.xlsx", XLSX_TYPE)
+        if action == "report-mapping-template":
+            if method != "GET":
+                return page("不支持此操作。", "405 Method Not Allowed")
+            if kind != "report" or not writer:
+                return page("当前账号无权下载该模板。", "403 Forbidden")
+            book = Workbook()
+            sheet = book.active
+            sheet.append(["PDF 文件名", "适用款号"])
+            sheet.column_dimensions["A"].width = 45
+            sheet.column_dimensions["B"].width = 40
+            for row in sheet.iter_rows(min_row=2, max_row=REPORT_BATCH_LIMIT + 1, max_col=2):
+                for cell in row:
+                    cell.number_format = "@"
+            output = io.BytesIO()
+            book.save(output)
+            return binary(start, output.getvalue(), "检测报告款号对照模板.xlsx", XLSX_TYPE)
         if method == "POST" and not writer:
             return page("当前账号没有维护权限。", "403 Forbidden")
         pool = FileSlotPool(root / "locks", "document-library", 2, wait_seconds=0)
@@ -122,6 +139,26 @@ def handle(app, environ, start, user, query, method):
                     if record and not record["active"]:
                         raise ValueError("请先恢复已停用资料。")
                     file = files.get("document")
+                    if kind == "report" and not record_id and "batch" in form:
+                        documents = file if isinstance(file, list) else [file] if file else []
+                        if not 1 <= len(documents) <= REPORT_BATCH_LIMIT:
+                            raise ValueError(f"请选择 1 至 {REPORT_BATCH_LIMIT} 份 PDF。")
+                        names = [Path(doc.filename.replace("\\", "/")).name for doc in documents]
+                        mapping_file = files.get("mapping")
+                        mapping = report_mapping(mapping_file, names) if mapping_file is not None else None
+                        for index, document in enumerate(documents):
+                            name = names[index]
+                            data = document.file.read(LIMIT + 1)
+                            if not valid_report(name, data):
+                                raise ValueError(f"「{name}」不是有效的 PDF 文件。")
+                            try:
+                                linked = mapping[name.casefold()] if mapping is not None else codes(form.get(f"codes_{index}", ""))
+                                if not linked:
+                                    raise ValueError("请至少填写一个款号。")
+                            except ValueError as exc:
+                                raise ValueError(f"「{name}」：{exc}") from exc
+                            store.save(conn, kind, name, name, data, [("", "", linked)], actor)
+                        return app.redirect(start, href)
                     if file is None or isinstance(file, list) or file.file is None:
                         raise ValueError("请选择一个文件。")
                     name = Path(file.filename.replace("\\", "/")).name[:200]
@@ -141,7 +178,7 @@ def handle(app, environ, start, user, query, method):
                         items = [(code, chart_type, store.codes_for(conn, record_id) if record else [code])
                                  for code, chart_type, _, _ in parsed.values()]
                     else:
-                        if not name.lower().endswith(".pdf") or not data.startswith(b"%PDF-") or b"%%EOF" not in data[-2048:]:
+                        if not valid_report(name, data):
                             raise ValueError("检测报告需为有效的 PDF 文件。")
                         items = [("", "", codes(form.get("codes", "")))]
                     store.save(conn, kind, title, name, data, items, actor, record_id or None)
@@ -278,7 +315,112 @@ def download(conn, start, page, kind, rows, selected, action):
                   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 
+def valid_report(name, data):
+    return name.lower().endswith(".pdf") and data.startswith(b"%PDF-") and b"%%EOF" in data[-2048:]
+
+
+def report_mapping(file, names):
+    if isinstance(file, list) or not file.filename.lower().endswith(".xlsx"):
+        raise ValueError("请选择一份 .xlsx 款号对照表。")
+    try:
+        book = charts.read(file.file.read(LIMIT + 1))
+    except ValueError as exc:
+        raise ValueError("无法读取款号对照表 Excel。") from exc
+    try:
+        if book.active.max_row > REPORT_BATCH_LIMIT + 1:
+            raise ValueError(f"对照表最多填写 {REPORT_BATCH_LIMIT} 份 PDF。")
+        rows = book.active.iter_rows(max_col=2, max_row=REPORT_BATCH_LIMIT + 2)
+        if tuple(cell.value for cell in next(rows)) != ("PDF 文件名", "适用款号"):
+            raise ValueError("款号对照表首行须为「PDF 文件名」和「适用款号」。")
+        expected = {name.casefold() for name in names}
+        if len(expected) != len(names):
+            raise ValueError("所选 PDF 有同名文件，请先改名。")
+        mapping = {}
+        for name_cell, code_cell in rows:
+            name, value = name_cell.value, code_cell.value
+            if name is None and value is None:
+                continue
+            key = str(name or "").strip().casefold()
+            if name_cell.data_type == "f" or code_cell.data_type == "f":
+                raise ValueError("款号对照表请填写文本，不要使用公式。")
+            if key not in expected or key in mapping:
+                raise ValueError(f"「{name or '空白文件名'}」未选中或在对照表中重复。")
+            mapping[key] = codes(str(value if value is not None else ""))
+            if not mapping[key]:
+                raise ValueError(f"「{name}」缺少适用款号。")
+        missing = [name for name in names if name.casefold() not in mapping]
+        if missing:
+            raise ValueError("对照表缺少文件：" + "、".join(missing))
+        return mapping
+    finally:
+        book.close()
+
+
+def report_batch_upload(href, csrf):
+    return f"""
+    <form action="{href}&amp;action=upload" method="post" enctype="multipart/form-data" id="library-report-upload">
+      <input type="hidden" name="csrf" value="{csrf}">
+      <input type="hidden" name="batch" value="1">
+      <label class="field">选择检测报告（可多选 PDF）
+        <input type="file" name="document" accept=".pdf" multiple required>
+      </label>
+      <label class="field">款号对照表（Excel，可选）
+        <input type="file" name="mapping" accept=".xlsx">
+      </label>
+      <a class="pill" href="{href}&amp;action=report-mapping-template">下载款号对照模板</a>
+      <p>批量录入可使用 Excel，首行填写「PDF 文件名」和「适用款号」，每份 PDF 一行，文件名包含 .pdf。未选 Excel 时可在下方填写。多个款号用空格或逗号分隔。每批最多 {REPORT_BATCH_LIMIT} 份，上传总计不超过 20 MB。</p>
+      <div class="table-wrap" hidden><table><thead><tr><th>PDF 文件</th><th>本报告适用款号</th></tr></thead>
+        <tbody></tbody></table></div>
+      <button type="submit" disabled>确认上传</button>
+    </form>
+    <script>
+      (() => {{
+        const form = document.querySelector('#library-report-upload');
+        const picker = form.elements.namedItem('document');
+        const mapping = form.elements.namedItem('mapping');
+        const table = form.querySelector('.table-wrap');
+        const body = table.querySelector('tbody');
+        const submit = form.querySelector('button');
+        const update = () => {{
+          const files = [...picker.files];
+          const useMapping = mapping.files.length > 0;
+          const overLimit = files.length > {REPORT_BATCH_LIMIT}
+            || [...files, ...mapping.files].reduce((sum, file) => sum + file.size, 0) >= {LIMIT};
+          picker.setCustomValidity(overLimit ? '每批最多 {REPORT_BATCH_LIMIT} 份，总计不超过 20 MB。' : '');
+          table.hidden = !files.length || overLimit;
+          submit.disabled = table.hidden;
+          body.querySelectorAll('input').forEach(input => {{ input.disabled = useMapping; }});
+          return overLimit;
+        }};
+        mapping.addEventListener('change', update);
+        picker.addEventListener('change', () => {{
+          body.replaceChildren();
+          const files = [...picker.files];
+          const overLimit = update();
+          if (overLimit) picker.reportValidity();
+          files.slice(0, {REPORT_BATCH_LIMIT}).forEach((file, index) => {{
+            const row = body.insertRow();
+            row.insertCell().textContent = file.name;
+            const input = document.createElement('input');
+            input.name = 'codes_' + index;
+            input.required = true;
+            input.placeholder = '输入本报告适用款号';
+            input.setAttribute('aria-label', file.name + ' 适用款号');
+            const candidates = file.name.replace(/[.]pdf$/i, '').match(/[a-z0-9_-]+/gi) || [];
+            const matches = [...new Set(candidates.filter(value => /^[a-z]+[0-9]+[a-z0-9]*$/i.test(value)))];
+            if (matches.length === 1) input.value = matches[0];
+            row.insertCell().append(input);
+          }});
+          update();
+        }});
+      }})();
+    </script>
+    """
+
+
 def upload(href, csrf, kind, replace=False):
+    if kind == "report" and not replace:
+        return report_batch_upload(href, csrf)
     fields = ('<label class="field">报告编号或名称<input name="title" maxlength="200"></label>'
               '<label class="field">关联款号<textarea name="codes" required></textarea></label>'
               if kind == "report" else "")
@@ -430,7 +572,7 @@ def listing(conn, kind, href, where, params, query, selected, writer, csrf, show
         </div>
       </div>
       <div class="table-wrap"><table id="library-results"><thead><tr><th>选择</th>
-        <th>{"款号" if kind == "size" else "报告编号或名称"}</th><th>{"类型" if kind == "size" else "关联数量"}</th>
+        <th>{"款号" if kind == "size" else "报告"}</th><th>{"类型" if kind == "size" else "关联数量"}</th>
         <th>关联款号</th><th>更新时间 / 更新人</th><th>操作</th></tr></thead>
         <tbody>{"".join(items) or '<tr><td colspan="6">暂无资料</td></tr>'}</tbody></table></div>
       <div class="tools">{pagination}</div>

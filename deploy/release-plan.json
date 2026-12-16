@@ -1,14 +1,13 @@
 {
   "schema": 1,
   "application": "catalog",
-  "base_commit": "326045d61899f44a876200384d0cbf25fbfc184a",
-  "repository_base_commit": "326045d61899f44a876200384d0cbf25fbfc184a",
+  "base_commit": "8605f424e21957ba609ed7548e7a2f9ea52caaef",
+  "repository_base_commit": "8605f424e21957ba609ed7548e7a2f9ea52caaef",
   "database_migration": false,
   "reviewed_paths": [
-    "catalog_backend/assets/size-chart-template.xlsx",
     "catalog_backend/document_library/routes.py",
     "catalog_backend/document_library/test_library.py",
     "deploy/release-plan.json"
   ],
-  "reason": "Catalog-only download of the original size chart workbook. No schema, dependency or other application changes."
+  "reason": "Catalog-only batch PDF upload with Excel style-code mapping. No schema, dependency or other application changes."
 }
