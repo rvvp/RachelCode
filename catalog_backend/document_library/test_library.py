@@ -119,6 +119,7 @@ class LibraryRouteTests(unittest.TestCase):
         page = self.request("/document-library?kind=report", cookie=self.a)["body"]
         self.assertIn(b'accept=".pdf" multiple', page)
         self.assertIn(b'class="library-report-file-pair"', page)
+        self.assertIn(b'class="library-report-template-row"', page)
         self.assertLess(page.index(b'id="library-report-upload"'), page.index(b'<form action="/document-library"'))
         self.assertIn('class="library-search-actions"><button type="submit" disabled>确认上传</button>'.encode(),
                       page)

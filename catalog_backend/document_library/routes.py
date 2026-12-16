@@ -371,7 +371,9 @@ def report_batch_upload(href, csrf):
           <input type="file" name="mapping" accept=".xlsx" required>
         </label>
       </div>
-      <p><a href="{href}&amp;action=report-mapping-template">下载款号对照模板</a></p>
+      <div class="library-report-template-row">
+        <a href="{href}&amp;action=report-mapping-template">下载款号对照模板</a>
+      </div>
       <p>每份 PDF 对应对照表中的一行，文件名需完全一致（含 .pdf）。多个款号用空格或逗号分隔。每批最多 {REPORT_BATCH_LIMIT} 份，上传总计不超过 20 MB。</p>
       <div class="table-wrap" hidden><table><thead><tr><th>已选择的 PDF 文件</th></tr></thead>
         <tbody></tbody></table></div>
@@ -529,6 +531,7 @@ def listing(conn, kind, href, where, params, query, selected, writer, csrf, show
         display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px;
       }}
       .library-report-file-pair input {{ display: block; width: 100%; min-width: 0; }}
+      .library-report-template-row {{ display: flex; justify-content: flex-end; margin: -4px 0 8px; }}
       .library-search-upload--paired .library-search-actions button {{
         height: 48px; font-size: 16px; padding: 0 8px; white-space: nowrap;
       }}
