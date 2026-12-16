@@ -349,7 +349,7 @@ def listing(conn, kind, href, where, params, query, selected, writer, csrf, show
     if show_report:
         tabs += f' <a class="pill" href="{URL}?kind=report">检测报告</a>'
     options = "".join(f'<option{" selected" if k == query.get("type") else ""}>{ESC(k)}</option>' for k in charts.TYPES)
-    select = f'<select name="type"><option value="">全部类型</option>{options}</select>' if kind == "size" else ""
+    select = f'<select name="type" aria-label="尺寸表类型"><option value="">全部类型</option>{options}</select>' if kind == "size" else ""
     pagination = " ".join(
         f'<a class="pill" href="{href}&amp;{filters}&amp;page={i}">{i}</a>'
         for i in range(max(1, current - 2), min(pages, current + 2) + 1)
@@ -361,10 +361,28 @@ def listing(conn, kind, href, where, params, query, selected, writer, csrf, show
             for r in conn.execute("SELECT id,title FROM records WHERE kind=? AND active=0 ORDER BY id DESC LIMIT 100", (kind,))
         )
     return f"""
+    <style>
+      .library-search-fields {{ display: grid; gap: 12px; align-items: start; }}
+      .library-search-fields--typed {{ grid-template-columns: minmax(0, 1fr) minmax(0, 22%); }}
+      .library-search-actions {{
+        display: grid; grid-template-columns: minmax(0, 1fr) max(20%, 7rem) minmax(0, 1fr);
+        align-items: center; gap: 8px; margin: 12px 0 16px;
+      }}
+      .library-search-actions button {{ grid-column: 2; }}
+      .library-search-actions a {{ justify-self: end; }}
+      @media (max-width: 600px) {{
+        .library-search-fields--typed {{ grid-template-columns: minmax(0, 1fr) minmax(0, 40%); }}
+      }}
+    </style>
     <section class="panel"><h1>{TITLE}</h1><div class="tools">{tabs}</div>
-      <form action="{URL}" method="get" class="tools"><input type="hidden" name="kind" value="{kind}">
-        <textarea name="codes" aria-label="款号" placeholder="输入单个或多个款号">{ESC(query.get("codes", ""))}</textarea>
-        {select}<button>搜索筛选</button><a href="{href}">重置</a>
+      <form action="{URL}" method="get"><input type="hidden" name="kind" value="{kind}">
+        <div class="library-search-fields{' library-search-fields--typed' if select else ''}">
+          <textarea name="codes" aria-label="款号" placeholder="输入单个或多个款号">{ESC(query.get("codes", ""))}</textarea>
+          {select}
+        </div>
+        <div class="library-search-actions">
+          <button type="submit">搜索筛选</button><a href="{href}">清空筛选</a>
+        </div>
       </form>
       {upload(href, csrf, kind) if writer else ""}
     </section>

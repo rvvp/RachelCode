@@ -1,13 +1,12 @@
 {
   "schema": 1,
   "application": "catalog",
-  "base_commit": "1b5bd8277bedc7e1dc4d87eddd03204901ad88f2",
-  "repository_base_commit": "1b5bd8277bedc7e1dc4d87eddd03204901ad88f2",
+  "base_commit": "44cfe75cdab57d399e46c3697a02697f808f0cf6",
+  "repository_base_commit": "44cfe75cdab57d399e46c3697a02697f808f0cf6",
   "database_migration": false,
   "reviewed_paths": [
-    "catalog_backend/web.py",
-    "tests/test_app.py",
+    "catalog_backend/document_library/routes.py",
     "deploy/release-plan.json"
   ],
-  "reason": "Catalog-only homepage layout change. Keep the first two cards on the first row and place the document library on the second row. No schema, dependency or other application changes."
+  "reason": "Catalog-only document library search layout and clear-filter label. No schema, dependency or other application changes."
 }
