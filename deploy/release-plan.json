@@ -1,13 +1,12 @@
 {
   "schema": 1,
   "application": "catalog",
-  "base_commit": "569cc994e0b6f1f4ef3297a9bbff6c894f9bf964",
-  "repository_base_commit": "569cc994e0b6f1f4ef3297a9bbff6c894f9bf964",
+  "base_commit": "0d95341bce7e9a25dbebb589252471213fde1473",
+  "repository_base_commit": "0d95341bce7e9a25dbebb589252471213fde1473",
   "database_migration": false,
   "reviewed_paths": [
     "catalog_backend/document_library/routes.py",
-    "catalog_backend/document_library/test_library.py",
     "deploy/release-plan.json"
   ],
-  "reason": "Add recoverable single and batch deletion for document library writers."
+  "reason": "Keep library download and delete buttons together and prevent selection button stretching."
 }

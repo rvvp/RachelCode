@@ -600,7 +600,8 @@ def listing(conn, kind, href, where, params, query, selected, writer, csrf, show
       @media (max-width: 600px) {{
         .library-search-upload--paired {{ grid-template-columns: minmax(0, 1fr); gap: 0; }}
       }}
-      #library-delete-form {{ display: flex; margin: 0; }}
+      .library-batch-tools {{ align-items: center; }}
+      #library-delete-form {{ display: flex; width: auto; margin: 0; }}
       #library-results .library-delete {{
         background: none; border: 0; box-shadow: none; padding: 0; width: auto; min-height: 0;
         font: inherit; color: #983d29; cursor: pointer;
@@ -615,7 +616,7 @@ def listing(conn, kind, href, where, params, query, selected, writer, csrf, show
         .library-report-file-pair {{ grid-template-columns: minmax(0, 1fr); gap: 8px; }}
       }}
       .library-batch-downloads {{
-        display: flex; flex-wrap: wrap; justify-content: flex-end;
+        display: flex; align-items: center; justify-content: flex-end; white-space: nowrap;
         gap: 10px; margin-inline-start: auto;
       }}
     </style>
