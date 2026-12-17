@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "application": "catalog",
-  "base_commit": "0cecc93f0da7e46f8f1dd5fd8640c2c73ff1ea7e",
-  "repository_base_commit": "0cecc93f0da7e46f8f1dd5fd8640c2c73ff1ea7e",
+  "base_commit": "569cc994e0b6f1f4ef3297a9bbff6c894f9bf964",
+  "repository_base_commit": "569cc994e0b6f1f4ef3297a9bbff6c894f9bf964",
   "database_migration": false,
   "reviewed_paths": [
     "catalog_backend/document_library/routes.py",
     "catalog_backend/document_library/test_library.py",
     "deploy/release-plan.json"
   ],
-  "reason": "Restore navigation from document library listings to the catalog home."
+  "reason": "Add recoverable single and batch deletion for document library writers."
 }

@@ -117,7 +117,21 @@ def handle(app, environ, start, user, query, method):
                 if not isinstance(supplied, str) or not hmac.compare_digest(supplied, csrf):
                     return page("请重新打开资料库后再试。", "403 Forbidden")
                 actor = user["username"]
-                if action in {"link", "delete", "restore", "split"}:
+                if action == "batch-delete":
+                    raw = form.get("ids", "")
+                    ids = raw.split(",") if isinstance(raw, str) else []
+                    if not 1 <= len(ids) <= 100 or not all(re.fullmatch(r"[1-9][0-9]{0,17}", i) for i in ids):
+                        raise ValueError("请勾选本页需要删除的资料。")
+                    marks = ",".join("?" for _ in ids)
+                    count = conn.execute(
+                        f"SELECT COUNT(*) FROM records WHERE active=1 AND kind=? AND id IN ({marks})",
+                        [kind, *ids]).fetchone()[0]
+                    if count != len(ids):
+                        raise ValueError("所选资料已失效或重复，本次未删除任何资料，请刷新后重试。")
+                    for item in ids:
+                        conn.execute("UPDATE records SET active=0 WHERE id=?", (int(item),))
+                        store.audit(conn, int(item), actor, "批量删除")
+                elif action in {"link", "delete", "restore", "split"}:
                     if not record or (
                         not record["active"] and action != "restore"
                     ):
@@ -144,7 +158,7 @@ def handle(app, environ, start, user, query, method):
                                    else store.codes_for(conn, record_id))
                     if action != "link":
                         conn.execute("UPDATE records SET active=? WHERE id=?", (int(action == "restore"), record_id))
-                    store.audit(conn, record_id, actor, {"link": "调整关联", "delete": "停用", "restore": "恢复"}[action])
+                    store.audit(conn, record_id, actor, {"link": "调整关联", "delete": "删除", "restore": "恢复"}[action])
                 elif action in {"upload", "batch-update"}:
                     if action == "batch-update" and (kind != "size" or record_id):
                         raise ValueError("批量更新仅适用于尺寸表。")
@@ -473,7 +487,8 @@ def manage(conn, href, record, user, csrf):
                f'<label class="field">关联款号<textarea name="codes" required>{linked}</textarea></label>'
                '<button>保存关联</button></form>'
                f'{upload(href, csrf, kind, True)}{split}'
-               f'<form method="post" action="{href}&amp;action=delete">{hidden}<button>停用资料</button></form>'
+               f'<form method="post" action="{href}&amp;action=delete" '
+               f'onsubmit="return confirm(\'确认删除这份资料？所有关联款号将无法调用该资料。\')">{hidden}<button>删除</button></form>'
                if record["active"] else restore)
     return (f'<section class="panel"><h2>{ESC(record["title"])}</h2>{actions}'
             f'<h3>历史记录</h3><ul>{"".join(history)}</ul></section>')
@@ -510,6 +525,8 @@ def listing(conn, kind, href, where, params, query, selected, writer, csrf, show
             actions += f' <a href="{target}&amp;action=export&amp;{filters}">Excel</a>'
         if writer:
             actions += f' <a href="{target}&amp;action=manage">维护</a>'
+            actions += (f' <button type="button" class="library-delete" data-id="{row["id"]}" '
+                        f'data-count="{len(links)}">删除</button>')
         latest = conn.execute("SELECT actor,created_at FROM audit WHERE record_id=? ORDER BY id DESC LIMIT 1",
                               (row["id"],)).fetchone()
         detail = ("" if kind == "size" else f'<td>{len(links)}</td>')
@@ -525,10 +542,15 @@ def listing(conn, kind, href, where, params, query, selected, writer, csrf, show
         for i in range(max(1, current - 2), min(pages, current + 2) + 1)
     )
     inactive = ""
+    delete_tools = ""
     if writer:
+        delete_tools = (f'<form id="library-delete-form" method="post" action="{href}&amp;action=batch-delete">'
+                        f'<input type="hidden" name="csrf" value="{csrf}">'
+                        '<input type="hidden" name="ids">'
+                        '<button class="pill" type="button" id="library-delete-selected">批量删除</button></form>')
         inactive = "".join(
-            f'<li><a href="{href}&amp;action=manage&amp;id={r["id"]}">{ESC(r["title"])}</a></li>'
-            for r in conn.execute("SELECT id,title FROM records WHERE kind=? AND active=0 ORDER BY id DESC LIMIT 100", (kind,))
+            f'<li><a href="{href}&amp;action=manage&amp;id={r["id"]}">{ESC(r["source_code"] or r["title"])}</a></li>'
+            for r in conn.execute("SELECT id,title,source_code FROM records WHERE kind=? AND active=0 ORDER BY id DESC", (kind,))
         )
     return f"""
     <style>
@@ -578,6 +600,12 @@ def listing(conn, kind, href, where, params, query, selected, writer, csrf, show
       @media (max-width: 600px) {{
         .library-search-upload--paired {{ grid-template-columns: minmax(0, 1fr); gap: 0; }}
       }}
+      #library-delete-form {{ display: flex; margin: 0; }}
+      #library-results .library-delete {{
+        background: none; border: 0; box-shadow: none; padding: 0; width: auto; min-height: 0;
+        font: inherit; color: #983d29; cursor: pointer;
+      }}
+      .library-batch-tools #library-delete-selected,
       .library-batch-tools #library-select {{
         width: auto; border: 0; box-shadow: none;
       }}
@@ -613,6 +641,7 @@ def listing(conn, kind, href, where, params, query, selected, writer, csrf, show
         <div class="library-batch-downloads">
           <a id="library-selected" class="pill" href="{href}&amp;action=export&amp;{filters}">下载勾选</a>
           <a class="pill" href="{href}&amp;action=export&amp;{filters}">下载全部筛选结果</a>
+          {delete_tools}
         </div>
       </div>
       <div class="table-wrap"><table id="library-results"><thead><tr><th>选择</th>
@@ -620,7 +649,7 @@ def listing(conn, kind, href, where, params, query, selected, writer, csrf, show
         <th>关联款号</th><th>更新时间 / 更新人</th><th>操作</th></tr></thead>
         <tbody>{"".join(items) or '<tr><td colspan="5">暂无资料</td></tr>'}</tbody></table></div>
       <div class="tools">{pagination}</div>
-      {f"<details><summary>已停用资料</summary><ul>{inactive}</ul></details>" if inactive else ""}
+      {f"<details><summary>已删除资料</summary><ul>{inactive}</ul></details>" if inactive else ""}
     </section>
     <script>
       (() => {{
@@ -637,6 +666,26 @@ def listing(conn, kind, href, where, params, query, selected, writer, csrf, show
           url.searchParams.set('ids', ids.join(','));
           window.location.assign(url);
         }};
+        const form = document.getElementById('library-delete-form');
+        if (!form) return;
+        const remove = buttons => {{
+          if (!buttons.length) return window.alert('请先勾选资料。');
+          const names = buttons.map(b => b.closest('tr').cells[1].textContent + '（关联' + b.dataset.count + '个款号）');
+          if (!window.confirm('确认删除以下 ' + names.length + ' 份{LABELS[kind]}？所有关联款号将无法调用被删资料。\\n'
+              + names.slice(0, 8).join('\\n') + (names.length > 8 ? '等' : ''))) return;
+          const ids = buttons.map(b => b.dataset.id);
+          if (ids.length === 1) {{
+            const url = new URL(form.action);
+            url.searchParams.set('action', 'delete');
+            url.searchParams.set('id', ids[0]);
+            form.action = url.href;
+          }}
+          form.elements.ids.value = ids.join(',');
+          form.submit();
+        }};
+        document.querySelectorAll('#library-results .library-delete').forEach(b => b.onclick = () => remove([b]));
+        document.getElementById('library-delete-selected').onclick = () =>
+          remove(boxes.filter(b => b.checked).map(b => b.closest('tr').querySelector('.library-delete')));
       }})();
     </script>
     """

@@ -235,6 +235,33 @@ class LibraryRouteTests(unittest.TestCase):
                     self.assertTrue(self.request(path + action, cookie=cookie)["status"].startswith("403"))
                 self.assertEqual(self.request(path + "export", cookie=cookie)["status"], "200 OK")
 
+    def test_library_deletions(self):
+        self.upload("size", "styles.xlsx", workbook())
+        for name in ("first.pdf", "second.pdf"):
+            self.upload("report", name, b"%PDF-1.4\n%%EOF", codes="A001 A002")
+        admin = self.fixture.login("admin_reviewer", "demo123")
+        for kind, cookie, ids, other in (("size", self.a, "1,2", "5"), ("report", admin, "5,6", "3")):
+            path = "/document-library?kind=" + kind
+            body = self.request(path, cookie=cookie)["body"].decode()
+            self.assertLess(body.index("下载全部筛选结果"), body.index(">批量删除<"))
+            self.assertIn(">删除</button>", body)
+            csrf = re.search('name="csrf" value="([^"]+)"', body)[1]
+            first = ids.split(",")[0]
+
+            def post(action, selection="", actor=cookie):
+                return self.request(path + "&action=" + action, cookie=actor, method="POST",
+                                    body=urlencode({"csrf": csrf, "ids": selection}).encode())["status"][:3]
+
+            self.assertNotIn(">批量删除<", self.request(path, cookie=self.b)["body"].decode())
+            self.assertEqual(post("batch-delete", ids, self.b), "403")
+            self.assertEqual(post("delete&id=" + first, actor=self.b), "403")
+            self.assertEqual(post("batch-delete", ids + "," + other), "400")
+            self.assertEqual(post("batch-delete", ids), "302")
+            for key in ids.split(","):
+                self.assertTrue(self.request(path + "&id=" + key, cookie=self.b)["status"].startswith("404"))
+            self.assertEqual(post("restore&id=" + first), "302")
+            self.assertEqual(post("delete&id=" + first), "302")
+
     def test_action_pages_return_to_the_matching_library_home(self):
         self.upload("size", "styles.xlsx", workbook())
         self.upload("report", "file.pdf", b"%PDF-1.4\n%%EOF", codes="A001")
