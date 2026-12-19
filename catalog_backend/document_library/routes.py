@@ -610,6 +610,8 @@ def listing(conn, kind, href, where, params, query, selected, writer, csrf, show
       .library-batch-tools #library-select {{
         width: auto; border: 0; box-shadow: none;
       }}
+      #library-list {{ scroll-margin-top: 128px; }}
+      #library-list:target {{ min-height: calc(100vh - 128px); }}
       .library-list-summary {{ text-align: center; }}
       .library-report-upload-actions button {{ grid-column: 2; }}
       @media (max-width: 600px) {{
@@ -624,7 +626,7 @@ def listing(conn, kind, href, where, params, query, selected, writer, csrf, show
       <div class="library-search-upload{' library-search-upload--paired' if writer and kind == 'size' else ''}">
       {upload(href, csrf, kind) if writer and kind == "size" else ""}
       {upload(href, csrf, kind) if writer and kind == "report" else ""}
-      <form action="{URL}" method="get"><input type="hidden" name="kind" value="{kind}">
+      <form action="{URL}#library-list" method="get"><input type="hidden" name="kind" value="{kind}">
         <textarea name="codes" aria-label="款号" placeholder="输入单个或多个款号">{ESC(query.get("codes", ""))}</textarea>
         <div class="library-search-actions">
           <button type="submit">搜索筛选</button><a href="{href}">清空筛选</a>
@@ -632,7 +634,7 @@ def listing(conn, kind, href, where, params, query, selected, writer, csrf, show
       </form>
       </div>
     </section>
-    <section class="panel" style="margin-top:16px">
+    <section id="library-list" class="panel" style="margin-top:16px">
       <h2>{LABELS[kind]}列表</h2>
       <p class="library-list-summary">共 {count} 条 · 第 {current} / {pages} 页</p>
       {f'<p>未匹配款号：{ESC(missing)}</p>' if missing else ""}

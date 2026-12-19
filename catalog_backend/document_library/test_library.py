@@ -277,6 +277,16 @@ class LibraryRouteTests(unittest.TestCase):
             self.assertIn(f'class="page-back-link" href="/document-library?kind={kind}"',
                           response["body"].decode())
 
+    def test_search_targets_library_list(self):
+        for kind, label in (("size", "尺寸表"), ("report", "检测报告")):
+            for cookie in (self.a, self.b):
+                page = self.request(f"/document-library?kind={kind}&codes=UNKNOWN", cookie=cookie)["body"].decode()
+                self.assertIn('<form action="/document-library#library-list" method="get">', page)
+                self.assertEqual(page.count('id="library-list"'), 1)
+                result = page.split('id="library-list"')[1]
+                self.assertIn(f"<h2>{label}列表</h2>", result)
+                self.assertIn("未匹配款号：UNKNOWN", result)
+
     def test_report_batch_requires_mapping_and_links_by_file(self):
         page = self.request("/document-library?kind=report", cookie=self.a)["body"]
         self.assertIn(b'accept=".pdf" multiple', page)
@@ -284,7 +294,7 @@ class LibraryRouteTests(unittest.TestCase):
         self.assertIn("单个 PDF 不超过 20 MB".encode(), page)
         self.assertIn(b'class="library-report-file-pair"', page)
         self.assertIn(b'class="library-report-template-row"', page)
-        self.assertLess(page.index(b'id="library-report-upload"'), page.index(b'<form action="/document-library"'))
+        self.assertLess(page.index(b'id="library-report-upload"'), page.index(b'<form action="/document-library#library-list"'))
         self.assertIn('class="library-search-actions"><button type="submit" disabled>确认上传</button>'.encode(),
                       page)
         boundary = "----WebKitFormBoundaryCatalogTest"

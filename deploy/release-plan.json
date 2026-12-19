@@ -1,14 +1,13 @@
 {
   "schema": 1,
   "application": "catalog",
-  "base_commit": "1998e1ff1b3acc2961a21d0d5787019e7bb59830",
-  "repository_base_commit": "1998e1ff1b3acc2961a21d0d5787019e7bb59830",
+  "base_commit": "7fd324c6fdd1fb5bcee7fa79543a0e527c133bf5",
+  "repository_base_commit": "7fd324c6fdd1fb5bcee7fa79543a0e527c133bf5",
   "database_migration": false,
   "reviewed_paths": [
-    "catalog_backend/document_library/README.md",
-    "catalog_backend/document_library/rules.py",
-    "catalog_backend/web.py",
+    "catalog_backend/document_library/routes.py",
+    "catalog_backend/document_library/test_library.py",
     "deploy/release-plan.json"
   ],
-  "reason": "Document size chart and inspection report rules in the catalog navigation."
+  "reason": "Target document library result cards after style code searches."
 }
