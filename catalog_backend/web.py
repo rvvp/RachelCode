@@ -14154,7 +14154,9 @@ class CatalogApplication:
           </div>
         </section>
         """
-        return self.page("规则说明 - 商品资料后台", content, user, back_href="/modules")
+        from catalog_backend.document_library.rules import RULES_SECTION
+
+        return self.page("规则说明 - 商品资料后台", content + RULES_SECTION, user, back_href="/modules")
 
     def render_message_page(self, title: str, message: str, user=None) -> str:
         content = f"""
