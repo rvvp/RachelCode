@@ -162,6 +162,31 @@ def current(db, store, year):
     return dict(year=year,targets=targets,actuals={},estimates=[])
 
 
+def save_months(store, actor, form):
+    kind = form.get("kind")
+    year = validate_scope(kind, form.get("year"))
+    with service.get_connection(store) as db:
+        db.execute("BEGIN IMMEDIATE")
+        version = db.execute("SELECT coalesce(max(id),0) FROM annual_versions WHERE year=?", (year,)).fetchone()[0]
+        if str(version) != form.get("version"):
+            raise ValueError("该年度已有更新，请刷新后重新修改。")
+        data = current(db,store,year)
+        for i,(name,values) in enumerate(data[kind].items()):
+            for j in range(12):
+                key = f"m{i}_{j}"
+                if key not in form:
+                    raise ValueError("页面数据不完整，请刷新后重试。")
+                value = amount(form[key].strip(),f"{name} {j+1}月")
+                if kind == "targets" and (value is None or Decimal(value)<0):
+                    raise ValueError(f"{name} {j+1}月目标须为非负金额，无目标请填 0。")
+                values[j] = value
+        if not any(v is not None for row in data[kind].values() for v in row):
+            raise ValueError("不能清空整张表。")
+        db.execute("INSERT INTO annual_versions(year,payload,actor,created_at) VALUES(?,?,?,?)",
+                   (year,json.dumps(data,ensure_ascii=False),actor,service.utc_now()))
+    return year
+
+
 def handle(app,environ,start,user,store,path):
     from .merchandise_web import render_category_planning, notice_redirect
     actor = str(user["id"])
@@ -188,6 +213,9 @@ def handle(app,environ,start,user,store,path):
         query = dict(view="annual",pending=data,token=token,kind=kind)
         return app.html_response(start,render_category_planning(app,user,query,store))
     form = app.parse_form(environ)
+    if path.endswith("/annual-edit"):
+        year = save_months(store,actor,form)
+        return notice_redirect(app,start,"annual","修改已保存。",year=year)
     with service.get_connection(store) as db:
         db.execute("BEGIN IMMEDIATE")
         row = db.execute("SELECT * FROM annual_previews WHERE token=? AND actor=? AND expires>=datetime('now')",
@@ -207,7 +235,7 @@ def money(value):
     return "—" if value is None else f"{value.quantize(Decimal('0.01'),rounding=ROUND_HALF_UP):,.2f}"
 
 
-def table(data, actual, actions):
+def table(data, actual, actions, editing=False):
     records = data["actuals" if actual else "targets"]
     year = data["year"]-int(actual)
     title = "实际营业额（到账口径）" if actual else "净销售额目标"
@@ -222,17 +250,22 @@ def table(data, actual, actions):
     totals = [total(month) for month in zip(*rows)]
     overall = total(totals)
     previous = [[Decimal(v) if v is not None else None for v in data["actuals"].get(name,[None]*12)] for name in names]
-    def line(name,values,prior):
+    indices = {name:i for i,name in enumerate(records)}
+    def line(name,values,prior,detail=False):
         subtotal = total(values)
         share = f"{subtotal/overall:.2%}" if overall and subtotal is not None else "—"
         cells = ""
-        for v, base in zip(values,prior):
-            cells += f"<td>{money(v)}</td>"
+        for j,(v, base) in enumerate(zip(values,prior)):
+            if editing and detail and name in indices:
+                raw = "" if v is None else str(v)
+                cells += f'<td><input form="amounts" name="m{indices[name]}_{j}" aria-label="{esc(name)} {j+1}月" inputmode="decimal" style="text-align:right;width:130px" value="{raw}"></td>'
+            else:
+                cells += f"<td>{money(v)}</td>"
             if not actual:
                 change = f"{(v-base)/base:+.1%}" if base and v is not None else "—"
                 cells += f'<td class="yoy">{change}</td>'
         return f"<tr><td>{esc(name)}</td><td><b>{money(subtotal)}</b></td><td>{share}</td>{cells}</tr>"
-    details = "".join(line(name,row,p) for name,row,p in zip(names,rows,previous))
+    details = "".join(line(name,row,p,True) for name,row,p in zip(names,rows,previous))
     note = " · ".join(f"{m}月为预估" for m in estimates)
     subtitle = "　".join(filter(None,[note,"— 表示未提供，合计仅含已填金额" if any(None in r for r in rows) else ""]))
     if overall is None:
@@ -252,9 +285,22 @@ def annual_view(app,user,query,store):
         years = [r[0] for r in db.execute("""SELECT year FROM annual_versions UNION
             SELECT target_year FROM merchandise_annual_targets WHERE metric_name='净销售额' AND unit='元' ORDER BY 1 DESC""")]
         year = validate_scope("targets", query.get("year") or (years[0] if years else date.today().year+1))
+        db.execute("BEGIN")
+        version = db.execute("SELECT coalesce(max(id),0) FROM annual_versions WHERE year=?", (year,)).fetchone()[0]
         data = pending if isinstance(pending,dict) else current(db,store,year)
     year = data["year"]
+    editing = query.get("edit") if user["role"]=="admin" and not pending else None
+    if editing not in ("targets","actuals") or not data[editing]:
+        editing = None
     def controls(kind):
+        if editing:
+            if editing != kind:
+                return ""
+            return f"""<form id="amounts" class="inline-form" method=post action="/category-planning/annual-edit">
+              <input type=hidden name=kind value="{kind}"><input type=hidden name=year value="{year}">
+              <input type=hidden name=version value="{version}"><span>保存后重新计算</span>
+              <a class=button href="/category-planning?view=annual&year={year}">取消</a>
+              <button class=primary>保存修改</button></form>"""
         if isinstance(pending,dict):
             if query["kind"] != kind:
                 return ""
@@ -277,6 +323,8 @@ def annual_view(app,user,query,store):
               <label class="button budget-file"><input type=file name=workbook accept=".xlsx" required
               onchange="this.nextElementSibling.textContent=this.files[0]?.name||'选择文件'"><span>选择文件</span></label>
               <button class=primary>导入Excel</button></form>"""
+            if data[kind]:
+                actions += f'<a class="button" href="/category-planning?view=annual&year={year}&edit={kind}">修改</a>'
         return actions + "</div>"
     return """<style>.budget+.budget{margin-top:20px}.budget small{color:var(--muted)}
     .budget tbody .yoy{background:#f1f7f4;color:#315447}
@@ -288,4 +336,4 @@ def annual_view(app,user,query,store):
     .budget .budget-file{position:relative;overflow:hidden;cursor:pointer}
     .budget-file span{max-width:180px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
     .budget-file input{opacity:0;position:absolute;inset:0;cursor:pointer;width:100%}
-    </style>""" + table(data,False,controls("targets")) + table(data,True,controls("actuals"))
+    </style>""" + table(data,False,controls("targets"),editing=="targets") + table(data,True,controls("actuals"),editing=="actuals")

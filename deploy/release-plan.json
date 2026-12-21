@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "application": "planning",
-  "base_commit": "316243a0114446249d912452c4e47bdf9e0fc991",
-  "repository_base_commit": "316243a0114446249d912452c4e47bdf9e0fc991",
+  "base_commit": "bbac155ac18a57c726dbeadcb841519efa9c1bda",
+  "repository_base_commit": "bbac155ac18a57c726dbeadcb841519efa9c1bda",
   "database_migration": false,
   "reviewed_paths": [
     "planning_center/annual_budget.py",
@@ -10,5 +10,5 @@
     "planning_center/test_merchandise.py",
     "deploy/release-plan.json"
   ],
-  "reason": "Export saved annual targets and prior actuals as editable re-importable workbooks."
+  "reason": "Allow administrators to edit monthly amounts with version checks and historical snapshots."
 }

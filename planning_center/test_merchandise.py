@@ -64,6 +64,26 @@ class PlanTests(unittest.TestCase):
             edited,_ = budget.read_budget(stream.getvalue(),kind,2027)
             self.assertEqual(next(iter(edited.values()))[0],"123.45")
 
+    def test_edit_annual_months(self):
+        import json
+        from planning_center import annual_budget as budget
+        data = dict(year=2027,targets={"A":["100"]*12},actuals={"B":["50"]*12},estimates=[12])
+        with service.get_connection(self.db) as db:
+            db.execute("INSERT INTO annual_versions(year,payload,actor,created_at) VALUES(2027,?,?,?)",
+                       (json.dumps(data),"test",service.utc_now()))
+        form = dict(year="2027",kind="targets",version="1",**{f"m0_{j}":"100" for j in range(12)})
+        with self.assertRaises(ValueError):
+            budget.save_months(self.db,"test",dict(form,m0_0="-1"))
+        budget.save_months(self.db,"test",dict(form,m0_0="125.50"))
+        with self.assertRaises(ValueError):
+            budget.save_months(self.db,"test",form)
+        budget.save_months(self.db,"test",dict(form,version="2",kind="actuals",m0_0=""))
+        with service.get_connection(self.db) as db:
+            saved = budget.current(db,self.db,2027)
+        self.assertEqual(saved["targets"]["A"][0],"125.50")
+        self.assertIsNone(saved["actuals"]["B"][0])
+        self.assertEqual(saved["estimates"],[12])
+
     def test_annual_comparison(self):
         from planning_center import annual_budget as budget
         data = dict(year=2027, estimates=[], targets={"A":["120"]*12,"B":["300"]*12},

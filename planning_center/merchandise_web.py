@@ -76,7 +76,7 @@ def handle_merchandise_request(app, environ, start_response, user, query, path, 
         rows = excel.read_excel(data["workbook"].file.read(), season,plan.get("layout"))
         return app.html_response(start_response, render_category_planning(
             app,user,{"season":season,"preview":rows,"base":plan["revision"]},store))
-    if path in ("/category-planning/annual-preview","/category-planning/annual-save"):
+    if path in ("/category-planning/annual-preview","/category-planning/annual-save","/category-planning/annual-edit"):
         require_manager(user)
         return annual_budget.handle(app,environ,start_response,user,store,path)
     form = app.parse_form(environ)
