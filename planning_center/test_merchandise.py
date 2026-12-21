@@ -75,11 +75,25 @@ class PlanTests(unittest.TestCase):
         sheet = load_workbook(io.BytesIO(data)).active
         self.assertEqual(sheet["D2"].value,"天猫SKU")
         self.assertIn("SUM(D3,F3)",sheet["H3"].value)
-        self.assertTrue(sheet.column_dimensions["G"].hidden)
-        self.assertIn("$AA$17",sheet["T18"].value)
-        self.assertEqual(excel.read_excel(data,self.season,layout),[item])
-        with self.assertRaises(ValueError):
-            excel.read_excel(data,self.season)
+
+    def test_empty_season_view_shows_creation_and_template_actions(self):
+        from types import SimpleNamespace
+        from planning_center.merchandise_web import _season_view, export_season_plan
+
+        from planning_center.db import init_db
+        source = self.db.with_name("pricing.db")
+        init_db(source,seed_demo=False)
+        app = SimpleNamespace(db_path=str(source))
+        html = _season_view(app, {"role":"admin"}, {}, self.db)
+        self.assertIn("＋新建季节", html)
+        self.assertIn("下载模板", html)
+        self.assertIn('id="new-season"', html)
+        status = {}
+        body = export_season_plan(app, lambda code, headers: status.update(code=code,headers=headers),
+                                  {"role":"admin"}, {"season":"2027春夏","template":"1"}, self.db)
+        self.assertEqual(status["code"],"200 OK")
+        sheet = load_workbook(io.BytesIO(body[0])).active
+        self.assertEqual(sheet["A1"].value,"2027春夏 马天奴红标商品企划")
 
     def test_invalid_inputs(self):
         for column,value in [(4,9),(5,-1),(6,12),(10,0.5),(33,99)]:

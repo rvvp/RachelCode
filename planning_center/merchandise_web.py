@@ -172,9 +172,13 @@ def _season_view(app, user, query, store):
     plans = service.list_season_plans(store)
     season = query.get("season") or (plans[0]["season_year"] if plans else "")
     manager = user["role"] == "admin"
-    year = int(plans[0]["season_year"][:4]) if plans else date.today().year
-    half = "秋冬" if plans and plans[0]["season_year"].endswith("春夏") else "春夏"
-    year += int(bool(plans) and half=="春夏")
+    if plans:
+        year = int(plans[0]["season_year"][:4])
+        half = "秋冬" if plans[0]["season_year"].endswith("春夏") else "春夏"
+        year += int(half == "春夏")
+    else:
+        year = date.today().year + int(date.today().month >= 7)
+        half = "春夏"
     create = f"""<dialog id="new-season" style="border:1px solid #c8d6cd;border-radius:10px"><h2>新建季节企划</h2>
       <form class="inline-form" method="post" action="/category-planning/season">
       <label>年份<select name=year>{_selected(range(2000,2100),year)}</select></label>
@@ -183,7 +187,25 @@ def _season_view(app, user, query, store):
       <button class="primary">建立企划</button></form></dialog>""" if manager else ""
     plan = service.get_season_plan(store,season)
     if not plan:
-        return f"<section class='panel'><h2>品类企划和上新计划</h2>{create}<p>建立季节后，可下载标准模板并导入 Excel。</p></section>"
+        link = "/category-planning/export.xlsx?season="+quote(season)
+        actions = f"""<div class="season-actions"><div class="season-action-row">
+          <form method=get action="/category-planning" class="season-picker"><select name=season aria-label="年份季节">
+            <option value="{_esc(season)}" selected>{_esc(season)}</option><option value="__new__">＋新建季节</option></select></form>
+          {create}<a class=button href="{link}&amp;template=1">下载模板</a>"""
+        if manager:
+            actions += f"""<form class="season-import" method=post enctype="multipart/form-data" action="/category-planning/preview">
+              <input type=hidden name=season_year value="{_esc(season)}"><input type=hidden name=revision value="0">
+              <label class="season-file"><input id="season-workbook" aria-label="选择文件" type=file name=workbook accept=".xlsx" required><span>选择文件</span></label>
+              <span class="season-file-name" id="season-file-name"></span><button class=primary>导入</button></form>"""
+        actions += "</div></div>"
+        content = f"""<style>.season-actions{{display:grid;gap:8px;justify-items:end}}.season-action-row{{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}}.season-picker,.season-import{{margin:0}}.season-picker select{{min-width:150px}}.season-import{{display:flex;align-items:center;gap:6px}}.season-file{{position:relative;display:inline-flex;align-items:center;justify-content:center;min-width:94px;height:42px;padding:0 12px;border:1px solid var(--line);background:white;border-radius:4px;cursor:pointer;overflow:hidden}}.season-file input{{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}}.season-file-name{{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}@media(max-width:760px){{.season-actions{{justify-items:stretch}}.season-action-row{{justify-content:flex-start}}}}</style>
+        <section class=panel><div class=panel-head><div><h2>品类企划和上新计划</h2>
+        <p>当前尚无季节企划，请从右侧“＋新建季节”创建，或下载模板。</p></div>
+        <div class=merchandise-actions>{actions}</div></div></section>
+        <script>
+        (()=>{{const picker=document.querySelector('.season-picker select');if(picker)picker.onchange=e=>{{if(e.target.value==='__new__'){{e.preventDefault();e.target.value='{_esc(season)}';document.getElementById('new-season').showModal()}}else e.target.form.submit()}};const file=document.getElementById('season-workbook'),label=document.getElementById('season-file-name');if(file)file.onchange=()=>label.textContent=file.files.length?file.files[0].name:'选择文件'}})()
+        </script>"""
+        return content
     link = "/category-planning/export.xlsx?season="+quote(season)
     preview = query.get("preview") if isinstance(query.get("preview"),list) else None
     if preview and query["base"] != plan["revision"]:
@@ -328,10 +350,10 @@ def render_category_planning(app, user, query, store):
 
 def export_season_plan(app, start_response, user, query, store):
     season = str(query.get("season") or "").strip()
-    plan = service.get_season_plan(store, season, query.get("revision")) if season else None
-    if not plan:
-        return app.html_response(start_response, app.render_message("无法导出", "请先选择已有的季节企划。"), status="400 Bad Request")
     template = query.get("template")=="1"
+    plan = service.get_season_plan(store, season, query.get("revision")) if season else None
+    if not template and not plan:
+        return app.html_response(start_response, app.render_message("无法导出", "请先选择已有的季节企划。"), status="400 Bad Request")
     items = [] if template else plan["items"]
     if template:
         items = [dict(primary_category=c,category_name="",planned_colors_tmall=None,planned_colors_vip=None,
@@ -339,7 +361,7 @@ def export_season_plan(app, start_response, user, query, store):
                  for c in service.list_planning_categories(app.db_path)]
     body = excel.build_excel(season,items,plan.get("layout"))
     suffix = "模板" if template else "版本"
-    filename = f"{season}商品企划-{suffix}-{query.get('revision') or plan['revision']}.xlsx"
+    filename = f"{season}商品企划-{suffix}" + ("" if template else f"-{query.get('revision') or plan['revision']}") + ".xlsx"
     start_response("200 OK", [
         ("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
         ("Content-Disposition", "attachment; filename=merchandise-plan.xlsx; filename*=UTF-8''" + quote(filename, safe="")),
