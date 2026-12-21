@@ -1,13 +1,30 @@
 {
   "schema": 1,
-  "application": "catalog",
-  "base_commit": "7fd324c6fdd1fb5bcee7fa79543a0e527c133bf5",
-  "repository_base_commit": "7fd324c6fdd1fb5bcee7fa79543a0e527c133bf5",
+  "application": "planning",
+  "base_commit": "d77fbecc842da0ac83c175d0f9ffc5e0c11e0d05",
+  "repository_base_commit": "7eac5a757b09095c547b98b22cb4be50ca2b509d",
   "database_migration": false,
   "reviewed_paths": [
+    "deploy/release-plan.json",
+    "planning_center/annual_budget.py",
+    "planning_center/merchandise.py",
+    "planning_center/merchandise_web.py",
+    "planning_center/merchandise_excel.py",
+    "planning_center/test_merchandise.py",
+    "planning_center/web.py",
+    "tests/test_planning.py",
+    "catalog_backend/assets/size-chart-template.xlsx",
+    "catalog_backend/document_library/README.md",
+    "catalog_backend/document_library/__init__.py",
+    "catalog_backend/document_library/aliases.py",
+    "catalog_backend/document_library/batch.py",
+    "catalog_backend/document_library/charts.py",
     "catalog_backend/document_library/routes.py",
+    "catalog_backend/document_library/rules.py",
+    "catalog_backend/document_library/store.py",
     "catalog_backend/document_library/test_library.py",
-    "deploy/release-plan.json"
+    "catalog_backend/release.py",
+    "catalog_backend/web.py"
   ],
-  "reason": "Target document library result cards after style code searches."
+  "reason": "Enable independent merchandise budgets, category plans and read-only progress. No existing DB migration. Intervening bundled catalog library and web changes reviewed; no catalog service deployment."
 }

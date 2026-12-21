@@ -105,7 +105,11 @@ class PlanningApplication(RotationViews):
             if path == "/dashboard" and method == "GET":
                 return self.html_response(start_response, self.render_dashboard(user))
             if path == "/category-planning" and method == "GET":
-                return self.html_response(start_response, self.render_category_planning(user))
+                from planning_center.merchandise_web import handle_merchandise_request
+                return handle_merchandise_request(self, environ, start_response, user, query, path, method)
+            if path.startswith("/category-planning/"):
+                from planning_center.merchandise_web import handle_merchandise_request
+                return handle_merchandise_request(self, environ, start_response, user, query, path, method)
             if path == "/system-rules" and method == "GET":
                 return self.html_response(start_response, self.render_system_rules(user))
             if path == "/sync" and method == "POST":
@@ -1681,7 +1685,7 @@ class PlanningApplication(RotationViews):
         content = f"""
         <section class='hero'><div><div class='eyebrow'>MERCHANDISE PLANNING</div><h1>商品企划中心</h1><p>围绕新季商品结构与上新价格，沉淀商品部从品类计划到定价确认的企划工作。</p></div><div class='hero-note'><span>当前操作人</span><strong>{html.escape(user.get('display_name',''))}</strong><small>{'管理员' if user.get('role') == 'admin' else '商品部企划员'}</small></div></section>
         <section class='module-grid' aria-label='企划板块'>
-          <article class='module-entry module-entry-planned'><div class='module-entry-top'><span class='module-index'>01</span><span class='phase-tag'>第二阶段</span></div><div><div class='eyebrow'>CATEGORY PLANNING</div><h2>品类企划</h2><p>新季开始前规划品类结构与 SKU 数计划。</p></div><a class='button' href='/category-planning'>查看板块</a></article>
+          <article class='module-entry module-entry-planned'><div class='module-entry-top'><span class='module-index'>01</span><span class='phase-tag'>企划工作台</span></div><div><div class='eyebrow'>MERCHANDISE PLANNING</div><h2>商品企划</h2><p>年度店铺目标、季节品类计划与上新执行追踪。</p></div><a class='button' href='/category-planning'>进入商品企划</a></article>
           <article class='module-entry'><div class='module-entry-top'><span class='module-index'>02</span><span class='phase-tag phase-tag-live'>当前可用</span></div><div><div class='eyebrow'>NEW ARRIVAL REVIEW</div><h2>上新审核</h2><p>同步藏宝阁新款，完成价格计算、确认、统计与回传。</p></div><a class='button primary' href='/workbench'>进入工作台</a></article>
         </section>
         <div class='section-label'><div><div class='eyebrow'>PRICING OVERVIEW</div><h2>上新定价概况</h2></div><a href='/stats'>查看价格带统计</a></div>
@@ -1689,18 +1693,6 @@ class PlanningApplication(RotationViews):
         <section class='split'><div class='panel'><div class='panel-head'><div><div class='eyebrow'>QUICK START</div><h2>今天从这里开始</h2></div></div><div class='quick-grid'><a href='/workbench'><b>01</b><span>打开上新审核工作台</span><small>同步新款、确认品类、生成测算上新价</small></a><a href='/rules'><b>02</b><span>检查规则</span><small>品类、渠道、倍率与供应商系数</small></a><a href='/stats'><b>03</b><span>查看价格带分布</span><small>用当前定价结果校验结构</small></a></div></div><div class='panel notice-panel'><div class='eyebrow'>DATA BOUNDARY</div><h2>成本以藏宝阁为准</h2><p>商品企划中心不录入或估算采购成本。所有成本来自藏宝阁跟单部提交的含税价，回传时会核对资料版本，避免旧成本覆盖新资料。</p>{catalog_sync_action}</div></section>
         """
         return self.shell("企划总览", content, user, "dashboard")
-
-    def render_category_planning(self, user: dict) -> str:
-        content = """
-        <section class='page-heading category-heading'><div><div class='eyebrow'>CATEGORY PLANNING</div><h1>品类企划</h1><p>新季开始前，由商品部规划品类结构与 SKU 数计划。</p></div><span class='phase-badge'>第二阶段</span></section>
-        <section class='planning-scope'>
-          <div class='scope-primary'><span class='scope-number'>01</span><div><span>企划维度</span><strong>年份季节</strong><p>每个新季建立一份独立的品类企划。</p></div></div>
-          <div><span class='scope-number'>02</span><div><span>结构计划</span><strong>品类组合</strong><p>明确当季计划经营的品类范围。</p></div></div>
-          <div><span class='scope-number'>03</span><div><span>数量计划</span><strong>SKU 数</strong><p>按品类规划目标 SKU 数及整体规模。</p></div></div>
-        </section>
-        <section class='panel phase-panel'><div><div class='eyebrow'>PHASE 2</div><h2>板块已预留</h2><p>第二阶段将在此完善季节企划创建、品类明细、SKU 数计划、计划合计与执行对照。当前阶段不产生企划数据，也不影响上新定价流程。</p></div><a class='button primary' href='/workbench'>进入上新定价</a></section>
-        """
-        return self.shell("品类企划", content, user, "category-planning")
 
     def render_system_rules(self, user: dict) -> str:
         # Rotation has a separate detailed policy page so initial review rules
@@ -3014,7 +3006,7 @@ class PlanningApplication(RotationViews):
         return f"<!doctype html><html lang='zh-CN'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>{html.escape(title)}</title><style>{self.css()}</style><style>{price_display_css}</style></head><body class='{body_class}'>{content}</body></html>"
 
     def shell(self, title: str, content: str, user: dict, current: str) -> str:
-        nav_items = [("dashboard", "/dashboard", "企划总览"), ("category-planning", "/category-planning", "品类企划"), ("workbench", "/workbench", "上新审核"), ("rules", "/rules", "商品规则"), ("system-rules", "/system-rules", "系统规则"), ("stats", "/stats", "价格带统计")]
+        nav_items = [("dashboard", "/dashboard", "企划总览"), ("category-planning", "/category-planning", "商品企划"), ("workbench", "/workbench", "上新审核"), ("rules", "/rules", "商品规则"), ("system-rules", "/system-rules", "系统规则"), ("stats", "/stats", "价格带统计")]
         nav_items.insert(3, ("rotation", "/rotation", "货品轮转"))
         if user.get("role") == "admin":
             nav_items.append(("accounts", "/accounts", "账号管理"))

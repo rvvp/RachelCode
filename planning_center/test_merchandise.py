@@ -1,0 +1,108 @@
+"""Regression tests for the independent merchandise workspace."""
+import io
+import tempfile
+import unittest
+from pathlib import Path
+
+from openpyxl import load_workbook
+from planning_center import merchandise as service, merchandise_excel as excel, init_db
+
+
+class PlanTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.db = Path(directory.name)/"plans.db"
+        service.ensure_schema(self.db)
+        self.season = "2027春夏"
+        service.create_season_plan(self.db, self.season, "test")
+        self.item = dict(primary_category="连衣裙", category_name="女式连衣裙",
+                         planned_colors_tmall=6, planned_colors_vip=4, planned_styles=None,
+                         monthly_values={"6":{"唯品":4,"天猫":6}},
+                         supply_band_tmall="100-150", supply_band_vip="80-120")
+
+    def test_annual_templates(self):
+        from planning_center import annual_budget as budget
+        for kind in ("targets", "actuals"):
+            content = budget.template(kind, 2027)
+            with self.assertRaises(ValueError):
+                budget.read_budget(content, kind, 2027)
+            book = load_workbook(io.BytesIO(content))
+            sheet = book.active
+            sheet["B2"] = "店铺一"
+            for col in range(5, 17):
+                sheet.cell(2, col, 100)
+            output = io.BytesIO()
+            book.save(output)
+            content = output.getvalue()
+            self.assertEqual(budget.read_budget(content, kind, 2027)[0], {"店铺一":["100"]*12})
+            with self.assertRaises(ValueError):
+                budget.read_budget(content, kind, 2028)
+            with self.assertRaises(ValueError):
+                budget.read_budget(content, "actuals" if kind=="targets" else "targets", 2027)
+
+    def test_annual_comparison(self):
+        from planning_center import annual_budget as budget
+        data = dict(year=2027, estimates=[], targets={"A":["120"]*12,"B":["300"]*12},
+                    actuals={"B":["300"]*12,"A":["100","0"]+[None]*10})
+        page = budget.table(data,False,"")
+        self.assertEqual(page.count("<th>同比</th>"),12)
+        self.assertIn("+20.0%",page)
+        self.assertIn("+5.0%",page.split("<tfoot>")[1])
+        self.assertEqual(page.count('class="yoy">—'),11)
+        self.assertNotIn("同比",budget.table(data,True,""))
+
+    def test_roundtrip(self):
+        for season in ("2027春夏","2027秋冬"):
+            data = excel.build_excel(season,[self.item])
+            self.assertEqual(excel.read_excel(data,season),[self.item])
+            sheet = load_workbook(io.BytesIO(data)).active
+            self.assertFalse(sheet.protection.sheet)
+            self.assertIn("$Z$17",sheet["S18"].value)
+            self.assertIn("$AH$17",sheet["AA18"].value)
+            self.assertIn("$B$17",sheet["C3"].value)
+            with self.assertRaises(ValueError):
+                excel.read_excel(data,"2028春夏")
+
+    def test_custom_layout_roundtrip(self):
+        fields = excel.fields()
+        fields[3], fields[4] = fields[4], fields[3]
+        fields[6]["hidden"] = True
+        fields.append({"id":34, "name":"备注"})
+        layout = excel.validate_layout(fields, None)
+        item = dict(self.item, custom={"34":"首批"})
+        data = excel.build_excel(self.season,[item],layout)
+        sheet = load_workbook(io.BytesIO(data)).active
+        self.assertEqual(sheet["D2"].value,"天猫SKU")
+        self.assertIn("SUM(D3,F3)",sheet["H3"].value)
+        self.assertTrue(sheet.column_dimensions["G"].hidden)
+        self.assertIn("$AA$17",sheet["T18"].value)
+        self.assertEqual(excel.read_excel(data,self.season,layout),[item])
+        with self.assertRaises(ValueError):
+            excel.read_excel(data,self.season)
+
+    def test_invalid_inputs(self):
+        for column,value in [(4,9),(5,-1),(6,12),(10,0.5),(33,99)]:
+            row = excel.inputs(self.item,self.season)+[None]*8
+            row[column] = value
+            with self.assertRaises(ValueError):
+                excel.parse_rows([row],self.season)
+        row = excel.inputs(self.item,self.season)+[None]*8
+        row[6]=2
+        with self.assertRaisesRegex(ValueError,"同款"):
+            excel.parse_rows([row],self.season,True)
+
+    def test_history_and_tracking(self):
+        audit = self.db.with_name("review.db")
+        init_db(audit)
+        def save(rev, **kw):
+            service.save_revision(self.db,self.season,rev,"demo",**kw)
+        def progress():
+            return service.category_progress(self.db,self.season,audit)
+        save(0,items=[self.item])
+        self.assertEqual(progress()["progress"][0]["planned_basis"],10)
+        with self.assertRaises(ValueError):
+            save(0,items=[self.item])
+        save(1,items=[dict(self.item,planned_styles=5)])
+        self.assertEqual(progress()["progress"][0]["planned_basis"],5)
+        self.assertEqual(service.get_season_plan(self.db,self.season,1)["items"],[self.item])

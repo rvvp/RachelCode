@@ -5461,7 +5461,7 @@ class PlanningCenterTests(unittest.TestCase):
         self.assertIn("M041", workbench)
         self.assertIn("M042", workbench)
 
-    def test_category_planning_phase_two_entry_is_visible(self):
+    def test_merchandise_planning_readonly_entry(self):
         app = PlanningApplication(self.planning_db_path, "http://catalog.test")
         login = self.wsgi_request(
             app,
@@ -5473,16 +5473,16 @@ class PlanningCenterTests(unittest.TestCase):
 
         dashboard = self.wsgi_request(app, "/dashboard", cookie=cookie)
         dashboard_html = dashboard["body"].decode("utf-8")
-        self.assertIn("品类企划", dashboard_html)
+        self.assertIn("进入商品企划", dashboard_html)
         self.assertIn("/category-planning", dashboard_html)
 
         category_planning = self.wsgi_request(app, "/category-planning", cookie=cookie)
         category_html = category_planning["body"].decode("utf-8")
         self.assertTrue(category_planning["status"].startswith("200"))
-        self.assertIn("年份季节", category_html)
-        self.assertIn("品类组合", category_html)
-        self.assertIn("SKU 数", category_html)
-        self.assertIn("第二阶段", category_html)
+        self.assertIn("年度店铺目标", category_html)
+        self.assertIn("品类企划和上新计划", category_html)
+        self.assertIn("执行追踪", category_html)
+        self.assertNotIn("新建季节企划", category_html)
 
     def test_system_rules_page_documents_cross_system_boundaries(self):
         app = PlanningApplication(self.planning_db_path, "http://catalog.test")

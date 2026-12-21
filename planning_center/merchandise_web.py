@@ -1,0 +1,349 @@
+"""On-demand web routes for the isolated merchandise-planning workspace."""
+from __future__ import annotations
+
+import html
+import json
+from datetime import date
+from . import annual_budget
+from pathlib import Path
+from urllib.parse import quote, urlencode
+
+from planning_center import merchandise_excel as excel
+from planning_center import merchandise as service
+
+INPUTS = (0,3,4,5,6,8,9,*range(10,17),*range(18,25))
+
+MERCHANDISE_CSS = """<style>
+.merchandise-tabs{display:flex;gap:2px;margin:0 0 18px;border-bottom:1px solid var(--line);overflow-x:auto}.merchandise-tabs a{padding:11px 17px;border-bottom:3px solid transparent;color:var(--muted);white-space:nowrap}.merchandise-tabs a.active{border-color:var(--deep);color:var(--deep);font-weight:700}.merchandise-data-note{margin:12px 2px;color:var(--muted);font-size:12px}.merchandise-actions{display:flex;align-items:center;justify-content:flex-end;gap:9px;flex-wrap:wrap}.merchandise-actions form{margin:0}.merchandise-metrics{grid-template-columns:repeat(4,minmax(0,1fr));margin:16px 0}.merchandise-metrics>div{display:flex;flex-direction:column;gap:5px;padding:14px 16px;border:1px solid var(--line);background:#fff}.merchandise-metrics span{color:var(--muted);font-size:12px}.merchandise-metrics strong{font-size:21px;color:var(--deep);font-variant-numeric:tabular-nums}.merchandise-form{display:grid;grid-template-columns:repeat(4,minmax(140px,1fr));gap:12px 14px}.merchandise-form>label,.inline-form label,.inline-filter label{display:flex;flex-direction:column;gap:5px;color:var(--muted);font-size:12px}.merchandise-form input,.merchandise-form select,.inline-form input,.inline-filter input,.inline-filter select{padding:9px 10px;border:1px solid var(--line);border-radius:8px;min-width:0}.merchandise-month-grid{grid-column:1/-1;display:grid;grid-template-columns:repeat(6,minmax(90px,1fr));gap:8px}.merchandise-month-grid label{display:flex;flex-direction:column;gap:4px;color:var(--muted);font-size:12px}.merchandise-category-form{grid-template-columns:repeat(4,minmax(160px,1fr))}.merchandise-monthly{grid-column:1/-1;border:1px solid var(--line);padding:12px}.merchandise-monthly summary{cursor:pointer;color:var(--deep);font-weight:700}.month-schedule{display:grid;grid-template-columns:repeat(6,minmax(150px,1fr));gap:8px;margin-top:12px}.month-pair{display:grid;grid-template-columns:38px 1fr 1fr;gap:5px;align-items:end;padding:8px;border:1px solid var(--line);background:#f8faf8}.month-pair strong{align-self:center;color:var(--deep)}.month-pair label{display:flex;flex-direction:column;gap:4px;color:var(--muted);font-size:11px}.month-pair input{min-width:0}.merchandise-table{min-width:1050px}.merchandise-table th,.merchandise-table td{vertical-align:middle}.merchandise-table tfoot th{background:#f3f6f3}.inline-filter{display:flex;align-items:flex-end;gap:8px;margin:0}.inline-form{display:flex;align-items:flex-end;gap:10px;margin:12px 0}.inline-form label{min-width:190px}.merchandise-table td form{display:inline;margin:0}
+@media(max-width:1000px){.merchandise-form,.merchandise-category-form{grid-template-columns:repeat(2,minmax(0,1fr))}.month-schedule{grid-template-columns:repeat(3,minmax(140px,1fr))}.merchandise-month-grid{grid-template-columns:repeat(4,minmax(80px,1fr))}}
+@media(max-width:620px){.merchandise-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.merchandise-form,.merchandise-category-form{grid-template-columns:1fr}.merchandise-month-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.month-schedule{grid-template-columns:1fr 1fr}.inline-form,.inline-filter{align-items:stretch;flex-direction:column}.merchandise-actions{align-items:stretch;flex-direction:column}}
+</style>"""
+
+
+def merchandise_db_path(app):
+    source = Path(app.db_path).resolve()
+    store = source.with_name("merchandise-planning.db")
+    if store.is_symlink() or (store.exists() and store.samefile(source)):
+        raise ValueError("企划文件必须与审核数据库独立。")
+    return str(store)
+
+
+def require_manager(user):
+    if user.get("role") != "admin":
+        raise PermissionError("商品企划由企划管理员维护，其他账号可以查看和导出。")
+
+
+def notice_redirect(app, start_response, view, message, **params):
+    query = {"view": view, **params, "notice": message}
+    return app.redirect(start_response, "/category-planning?" + urlencode(query))
+
+
+def handle_merchandise_request(app, environ, start_response, user, query, path, method):
+    store = merchandise_db_path(app)
+    service.ensure_schema(store)
+    if method == "GET" and path == "/category-planning":
+        return app.html_response(start_response, render_category_planning(app, user, query, store))
+    if method == "GET" and path == "/category-planning/export.xlsx":
+        return export_season_plan(app, start_response, user, query, store)
+    if method == "GET" and path == "/category-planning/annual-template.xlsx":
+        kind = query.get("kind")
+        year = annual_budget.validate_scope(kind, query.get("year"))
+        content = annual_budget.template(kind, year)
+        filename = f"{year-1}年实际营业额.xlsx" if kind == "actuals" else f"{year}年净销售额目标.xlsx"
+        start_response("200 OK", [
+            ("Content-Type","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+            ("Content-Disposition",f"attachment; filename={kind}.xlsx; filename*=UTF-8''" + quote(filename)),
+            ("Content-Length",str(len(content)))])
+        return [content]
+    if method != "POST":
+        return app.html_response(start_response, app.render_message("页面不存在", "没有找到你要访问的商品企划页面。"), status="404 Not Found")
+    if path == "/category-planning/preview":
+        import cgi
+        require_manager(user)
+        if not 0 < int(environ.get("CONTENT_LENGTH") or 0) <= 4_000_000 or not environ.get("CONTENT_TYPE","").startswith("multipart/form-data"):
+            raise ValueError("请选择不超过 4 MB 的 .xlsx 文件。")
+        data = cgi.FieldStorage(fp=environ["wsgi.input"], environ=environ)
+        season = data.getfirst("season_year")
+        plan = service.get_season_plan(store, season)
+        if not plan or str(plan["revision"]) != data.getfirst("revision"):
+            raise ValueError("请刷新企划页面后重试。")
+        if "workbook" not in data or not getattr(data["workbook"],"file",None):
+            raise ValueError("请选择 Excel 文件。")
+        rows = excel.read_excel(data["workbook"].file.read(), season,plan.get("layout"))
+        return app.html_response(start_response, render_category_planning(
+            app,user,{"season":season,"preview":rows,"base":plan["revision"]},store))
+    if path in ("/category-planning/annual-preview","/category-planning/annual-save"):
+        require_manager(user)
+        return annual_budget.handle(app,environ,start_response,user,store,path)
+    form = app.parse_form(environ)
+    if path == "/category-planning/season":
+        require_manager(user)
+        plan = service.create_season_plan(store, form.get("year","")+form.get("half",""), user.get("display_name"))
+        return notice_redirect(app, start_response, "season", "季节企划已建立。", season=plan["season_year"])
+    if path == "/category-planning/layout":
+        require_manager(user)
+        plan = service.get_season_plan(store,form["season_year"])
+        layout = excel.validate_layout(json.loads(form["layout"]),plan.get("layout"))
+        service.save_revision(store,form["season_year"],form["revision"],user["display_name"],layout=layout)
+        return notice_redirect(app,start_response,"season","字段设置已保存，请使用新版模板。",season=form["season_year"])
+    if path == "/category-planning/save":
+        require_manager(user)
+        count = int(form.get("count","0"))
+        if not 1 <= count <= 500:
+            raise ValueError("品类行数量不正确。")
+        rows = [[form[f"r{n}_{j}"] if j in INPUTS else None for j in range(34)] for n in range(count)]
+        layout = service.get_season_plan(store,form["season_year"]).get("layout")
+        extra = [f["id"] for f in excel.fields(layout) if f["id"]>=34]
+        if extra:
+            for n,row in enumerate(rows):
+                row.append({str(j):excel.custom_value(form[f"r{n}_{j}"]) for j in extra})
+        items = excel.parse_rows(rows,form["season_year"],layout=layout)
+        service.save_revision(store,form["season_year"],form.get("revision"),user["display_name"],items)
+        message = "已保存企划，执行追踪已更新。"
+        return notice_redirect(app, start_response, "season", message, season=form.get("season_year", ""))
+    return app.html_response(start_response, app.render_message("页面不存在", "没有找到你要访问的商品企划操作。"), status="404 Not Found")
+
+
+def _esc(value):
+    return html.escape(str(value if value is not None else ""))
+
+
+def _selected(options, value):
+    return "".join(f"<option value='{_esc(item)}' {'selected' if str(item) == str(value) else ''}>{_esc(item)}</option>" for item in options)
+
+
+def layout_dialog(layout, hidden):
+    config = _esc(json.dumps(excel.fields(layout), ensure_ascii=False))
+    return f"""<button type=button onclick="document.getElementById('columns').showModal()">字段设置</button>
+    <dialog id="columns" style="border:1px solid #c8d6cd;border-radius:10px;width:520px;color:var(--deep)">
+    <form method=post action="/category-planning/layout">{hidden}
+    <h2>字段设置</h2><p>仅用于当前季节。可拖动排序或点击箭头。月份按渠道固定排列。</p>
+    <input type=hidden name=layout value='{config}'>
+    <div id="field-list" style="max-height:50vh;overflow:auto"></div>
+    <div class="inline-form"><button type=button id="add-field">＋ 添加文本列</button>
+    <button type=button onclick="this.closest('dialog').close()">取消</button>
+    <button class=primary>保存设置</button></div></form></dialog>""" + """
+    <script>
+    (() => {
+      const form=document.querySelector('#columns form'), input=form.elements.layout,
+            fields=JSON.parse(input.value), list=document.querySelector('#field-list');
+      let dragging=null;
+      function move(i,j){
+        if(i<1||j<1||j>=fields.length)return;
+        fields.splice(j,0,fields.splice(i,1)[0]);render();
+      }
+      function render(){
+        list.replaceChildren();
+        fields.forEach((f,i)=>{
+          const line=document.createElement('div');
+          line.style='display:flex;gap:6px;align-items:center;margin:6px 0';
+          line.draggable=i>0;
+          line.ondragstart=event=>{dragging=i;event.dataTransfer.setData('text/plain',String(i))};
+          line.ondragover=event=>event.preventDefault();
+          line.ondragend=()=>dragging=null;
+          line.ondrop=event=>{event.preventDefault();if(dragging!==null)move(dragging,i)};
+          const name=document.createElement('input');
+          name.value=f.name;name.required=true;name.maxLength=30;name.style='width:164px;padding:7px';
+          name.oninput=()=>f.name=name.value;
+          line.append(name);
+          function btn(label,action){
+            const b=document.createElement('button');b.type='button';b.textContent=label;
+            b.onclick=action;b.className='compact-button';line.append(b);return b;
+          }
+          btn('↑',()=>move(i,i-1)).disabled=i<=1;
+          btn('↓',()=>move(i,i+1)).disabled=!i||i===fields.length-1;
+          if(![0,3,4,5].includes(f.id))btn(f.hidden?'显示':'隐藏',()=>{f.hidden=!f.hidden;render()});
+          if(f.id>=34)btn('移除',()=>{if(confirm('移除该列后仅历史版本保留原数据，是否继续？')){fields.splice(i,1);render()}});
+          list.append(line);
+        });
+      }
+      document.querySelector('#add-field').onclick=()=>{
+        if(fields.length>=30)return alert('最多添加20列');
+        fields.push({id:34+Math.floor(Math.random()*99999000),name:''});render();
+        list.lastChild.firstChild.focus();
+      };
+      form.onsubmit=()=>input.value=JSON.stringify(fields);
+      render();
+    })();
+    </script>"""
+
+
+def _season_view(app, user, query, store):
+    plans = service.list_season_plans(store)
+    season = query.get("season") or (plans[0]["season_year"] if plans else "")
+    manager = user["role"] == "admin"
+    year = int(plans[0]["season_year"][:4]) if plans else date.today().year
+    half = "秋冬" if plans and plans[0]["season_year"].endswith("春夏") else "春夏"
+    year += int(bool(plans) and half=="春夏")
+    create = f"""<dialog id="new-season" style="border:1px solid #c8d6cd;border-radius:10px"><h2>新建季节企划</h2>
+      <form class="inline-form" method="post" action="/category-planning/season">
+      <label>年份<select name=year>{_selected(range(2000,2100),year)}</select></label>
+      <label>季节<select name=half>{_selected(["春夏","秋冬"],half)}</select></label>
+      <button type=button onclick="this.closest('dialog').close()">取消</button>
+      <button class="primary">建立企划</button></form></dialog>""" if manager else ""
+    plan = service.get_season_plan(store,season)
+    if not plan:
+        return f"<section class='panel'><h2>品类企划和上新计划</h2>{create}<p>建立季节后，可下载标准模板并导入 Excel。</p></section>"
+    link = "/category-planning/export.xlsx?season="+quote(season)
+    preview = query.get("preview") if isinstance(query.get("preview"),list) else None
+    if preview and query["base"] != plan["revision"]:
+        raise ValueError("企划已更新，请重新导入。")
+    editing = manager and (preview or query.get("edit")=="1")
+    items = preview or plan["items"]
+    hidden = f"<input type=hidden name=season_year value='{_esc(season)}'><input type=hidden name=revision value='{plan['revision']}'>"
+    create_option = "<option value='__new__'>＋新建季节</option>" if manager and not editing else ""
+    actions = f"""<div class="season-actions">
+      <div class="season-action-row">
+        <form method=get action="/category-planning" class="season-picker"><select name=season aria-label="年份季节">{_selected([p['season_year'] for p in plans],season)}{create_option}</select></form>
+        <a class=button href="{link}&amp;template=1">下载模板</a>"""
+    actions += create if manager and not editing else ""
+    layout = plan.get("layout")
+    if manager and not editing:
+        actions += f"""<form class="season-import" method=post enctype="multipart/form-data" action="/category-planning/preview">{hidden}
+          <label class="season-file"><input id="season-workbook" aria-label="选择文件" type=file name=workbook accept=".xlsx" required><span>选择文件</span></label><span class="season-file-name" id="season-file-name"></span>
+          <button class=primary>导入</button></form>"""
+    actions += "</div><div class='season-action-row season-action-row-right'>"
+    if plan["items"]:
+        actions += f'<a class="button" href="{link}">导出Excel</a>'
+    if manager and not editing:
+        actions += layout_dialog(layout,hidden)
+        if items:
+            actions += f'<a class=button href="/category-planning?season={quote(season)}&amp;edit=1">修改</a>'
+    actions += "</div></div>"
+    history = "".join(f"""<a href="{link}&amp;revision={r['id']}">下载 #{r['id']}　{_esc(r['created_at'])}　{_esc(r['actor'])}</a><br>""" for r in plan["history"])
+    if history:
+        history = f"<details><summary>历史版本（{len(plan['history'])}）</summary>{history}</details>"
+    groups = "".join(f'<th colspan=8>{name}</th>' for name in excel.GROUPS)
+    fields = excel.fields(layout)
+    order = excel.columns(layout)
+    invisible = {f["id"] for f in fields if f.get("hidden")}
+    labels = dict(enumerate(excel.headers(season)))
+    labels.update({f["id"]:f["name"] for f in fields})
+    visible = [j for j in order if j not in invisible]
+    headings = "".join(f"<th>{_esc(labels[j])}</th>" for j in visible)
+    span = len(visible)-24
+    title = f"<th colspan={span}>{season} 马天奴红标商品企划</th>"
+    if visible[span-2:span]==[8,9]:
+        title = f"<th colspan={span-2}>{season} 马天奴红标商品企划</th><th colspan=2>畅销供货价</th>"
+    total = sum(i["planned_colors_tmall"]+i["planned_colors_vip"] for i in items)
+    totals = [0]*34
+    body = []
+    for n,item in enumerate(items):
+        values = excel.inputs(item,season)+[None]*8
+        values[1]=values[7]=sum(values[4:6])
+        values[2]=f"{values[1]/total:.1%}" if total else "—"
+        for j in range(7):
+            values[26+j]=(values[10+j] or 0)+(values[18+j] or 0)
+        for j in (10,18,26):
+            values[j+7]=sum(x or 0 for x in values[j:j+7])
+        cells=[]
+        for j in order:
+            value = values[j] if j<34 else item.get("custom",{}).get(str(j),"")
+            if isinstance(value,int):
+                totals[j]+=value
+            content=_esc(value)
+            if editing and (j in INPUTS or j>=34):
+                content=f'<input name="r{n}_{j}" value="{content}" aria-label="{n+3}行 {_esc(labels[j])}" style="width:{110 if j>=34 or j in (0,3,8,9) else 65}px;padding:5px">'
+            cells.append(f"<td {'hidden' if j in invisible else ''}>{content}</td>")
+        body.append("<tr>"+"".join(cells)+"</tr>")
+    totals[0:4]=["合计",total,"100%" if total else "—",""]
+    totals[8:10]=["",""]
+    if not totals[6]:
+        totals[6]="—"
+    footer="".join(f"<th>{totals[j] if j<34 else ''}</th>" for j in visible)
+    share=["月度占比"]+[""]*33
+    for j in (10,18,26):
+        if totals[j+7]:
+            for k in range(j,j+7):
+                share[k]=f"{totals[k]/totals[j+7]:.1%}"
+    shares="".join(f"<td>{share[j] if j<34 else ''}</td>" for j in visible)
+    table=f"""<div class="table-wrap season-scroll"><table class="season-grid">
+      <thead><tr>{title}{groups}</tr>
+      <tr>{headings}</tr></thead><tbody>{''.join(body)}</tbody>
+      <tfoot><tr>{footer}</tr><tr>{shares}</tr></tfoot></table></div>"""
+    if editing:
+        message = f"导入预览：{len(items)} 个品类，将替换当前企划的 {len(plan['items'])} 个品类，原版保留。" if preview else "编辑企划"
+        table=f"""<form method=post action="/category-planning/save">{hidden}<input type=hidden name=count value="{len(items)}">
+          <div class=inline-form><strong>{message}</strong>修改后保存时重新校验并计算。
+          <button class=primary>{'确认导入' if preview else '保存修改'}</button><a class=button href="/category-planning?season={quote(season)}">取消</a></div>{table}</form>"""
+    return f"""<style>
+      .season-scroll{{overflow:auto;max-height:65vh}}.season-grid{{width:max-content;min-width:100%;font-variant-numeric:tabular-nums}}
+      .season-grid :is(th,td){{text-align:center;padding:9px 12px;white-space:nowrap;border-right:1px solid #e2e8e4}}
+      .season-grid thead{{position:sticky;top:0;z-index:3}}.season-grid thead tr:first-child th{{background:#deebe3;color:#244838}}
+      .season-grid thead tr:nth-child(2) th{{background:#315447;color:white}}
+      .season-grid tr>:first-child{{position:sticky;left:0;background:#f5f8f5;font-weight:bold;z-index:1}}
+      .season-grid tfoot th{{background:#e8f0ea}}.season-grid tr>:is(:nth-last-child(17),:nth-last-child(9),:last-child){{background:#edf4ef;font-weight:bold}}
+      .season-actions{{display:grid;gap:8px;justify-items:end}}.season-action-row{{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}}.season-picker,.season-import{{margin:0}}.season-picker select{{min-width:150px}}.season-picker select option[value="__new__"]{{font-weight:700;color:#315447}}.season-import{{display:flex;align-items:center;gap:6px}}.season-file{{position:relative;display:inline-flex;align-items:center;justify-content:center;min-width:94px;height:42px;padding:0 12px;border:1px solid var(--line);background:white;border-radius:4px;cursor:pointer;overflow:hidden}}.season-file span{{white-space:nowrap}}.season-file input{{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}}.season-file-name{{display:inline-block;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:12px}}@media(max-width:760px){{.season-actions{{justify-items:stretch}}.season-action-row,.season-action-row-right{{justify-content:flex-start}}.season-file-name{{max-width:90px}}}}
+      </style><section class=panel><div class=panel-head><div><h2>品类企划和上新计划</h2>
+      <p class=hint>{len(items)} 个品类　天猫 {totals[4]}　唯品 {totals[5]}　共 {total} 款色</p></div>
+      <div class=merchandise-actions>{actions}</div></div>{table}
+      <div class=inline-form>{history}</div></section>
+      <script>
+      (() => {{
+        const picker=document.querySelector('.season-picker select');
+        if(picker) picker.addEventListener('change', event => {{
+          if(event.target.value==='__new__') {{
+            event.preventDefault();event.target.value='{_esc(season)}';
+            document.getElementById('new-season').showModal();
+          }} else event.target.form.submit();
+        }});
+        const file=document.getElementById('season-workbook'), label=document.getElementById('season-file-name');
+        if(file) file.addEventListener('change',()=>{{label.textContent=file.files.length?file.files[0].name:'未选择文件';}});
+      }})();
+      </script>"""
+
+
+def _distribution_text(values):
+    return "、".join(f"{_esc(label)} {int(count)}" for label, count in values.items()) or "暂无已复核资料"
+
+
+def _tracking_view(app, user, query, store):
+    plans = service.list_season_plans(store)
+    season = query.get("season") or (plans[0]["season_year"] if plans else "")
+    options = "".join(f"<option value='{_esc(item['season_year'])}' {'selected' if item['season_year'] == season else ''}>{_esc(item['season_year'])}</option>" for item in plans)
+    picker = f"<form method='get' action='/category-planning' class='inline-filter'><input type='hidden' name='view' value='tracking'><label>年份季节<select name='season'>{options}</select></label><button class='button' type='submit'>查看</button></form>" if plans else ""
+    result = service.category_progress(store, season, app.db_path) if season else None
+    rows = []
+    if result:
+        for item in result["progress"]:
+            rate = "—" if item["completion_rate"] is None else f"{item['completion_rate']:.1%}"
+            progress = "尚无企划数量" if item["completion_rate"] is None else f"{item['completed_basis']:,} / {item['planned_basis']:,} {item['completion_basis']}"
+            rows.append(f"<tr><td>{_esc(item['primary_category'])}</td><td><strong>{_esc(item['category_name'])}</strong></td><td>{progress}</td><td>{rate}</td><td>{item['actual_styles']:,}</td><td>{item['actual_colors']:,}</td><td>{_distribution_text(item['cost_distribution'])}</td><td>{_distribution_text(item['launch_distribution'])}</td></tr>")
+    body = "".join(rows) or "<tr><td colspan='8' class='empty'>保存品类企划和上新计划后，即可查看执行进度。</td></tr>"
+    return f"""<section class='panel'><div class='panel-head'><div><div class='eyebrow'>PLAN EXECUTION</div><h2>品类企划执行追踪</h2><p class='hint'>完成率有款数企划时按款数计算，否则按款色数计算。实际数含已测算及后续阶段，完成率按已回传数量计算，价格带统计已复核和已回传款色。</p></div>{picker}</div>
+      <div class='table-wrap'><table class='merchandise-table'><thead><tr><th>一级品类</th><th>企划品类</th><th>计划完成进度</th><th>完成率</th><th>实际款数</th><th>实际款色数</th><th>成本价格带（款色数）</th><th>上新价格带（款色数）</th></tr></thead><tbody>{body}</tbody></table></div></section>"""
+
+
+def render_category_planning(app, user, query, store):
+    view = query.get("view", "season")
+    tabs = [("annual", "年度店铺目标"), ("season", "品类企划和上新计划"), ("tracking", "执行追踪")]
+    tab_nav = "".join(f"<a class='{'active' if key == view else ''}' href='/category-planning?view={key}'>{label}</a>" for key, label in tabs)
+    notice = app.alert(query.get("notice", ""), "success") if query.get("notice") else ""
+    panel = annual_budget.annual_view(app, user, query, store) if view == "annual" else _tracking_view(app, user, query, store) if view == "tracking" else _season_view(app, user, query, store)
+    content = f"""{MERCHANDISE_CSS}<section class='page-heading category-heading'><div><div class='eyebrow'>MERCHANDISE PLANNING</div><h1>商品企划</h1><p>维护年度店铺目标和季节品类计划，并追踪上新审核的执行情况。</p></div></section>
+      <nav class='merchandise-tabs'>{tab_nav}</nav>{notice}{panel}
+      <p class='merchandise-data-note'>本板块使用独立数据文件保存计划。上新审核资料仅用于只读统计，不修改定价记录、审核状态或藏宝阁资料。</p>"""
+    return app.shell("商品企划", content, user, "category-planning")
+
+
+def export_season_plan(app, start_response, user, query, store):
+    season = str(query.get("season") or "").strip()
+    plan = service.get_season_plan(store, season, query.get("revision")) if season else None
+    if not plan:
+        return app.html_response(start_response, app.render_message("无法导出", "请先选择已有的季节企划。"), status="400 Bad Request")
+    template = query.get("template")=="1"
+    items = [] if template else plan["items"]
+    if template:
+        items = [dict(primary_category=c,category_name="",planned_colors_tmall=None,planned_colors_vip=None,
+                      planned_styles=None,supply_band_tmall="",supply_band_vip="",monthly_values={})
+                 for c in service.list_planning_categories(app.db_path)]
+    body = excel.build_excel(season,items,plan.get("layout"))
+    suffix = "模板" if template else "版本"
+    filename = f"{season}商品企划-{suffix}-{query.get('revision') or plan['revision']}.xlsx"
+    start_response("200 OK", [
+        ("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+        ("Content-Disposition", "attachment; filename=merchandise-plan.xlsx; filename*=UTF-8''" + quote(filename, safe="")),
+        ("Content-Length", str(len(body))),
+        ("Cache-Control", "no-store"),
+    ])
+    return [body]
