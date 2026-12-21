@@ -135,6 +135,15 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(page.count("scope='colgroup'"), 2)
         self.assertEqual(page.count("<td>"), 16)
         self.assertIn("1201以上",page)
+        self.assertIn("完成进度(款色数)", page)
+        self.assertIn("二级品类", page)
+        self.assertIn("<td>3 / 10</td>", page)
+        self.assertIn("款数完成率 40.0%", page)
+        other = dict(self.item, primary_category="外套", category_name="女式外套",
+                     planned_colors_tmall=30, planned_colors_vip=0)
+        service.save_revision(self.db,self.season,2,"test",items=[self.item,other])
+        page = _tracking_view(SimpleNamespace(db_path=audit), {}, {}, self.db)
+        self.assertIn("<th>3 / 40</th><th>7.5%</th>", page)
 
     def test_price_band_limits(self):
         for limits in (service.COST_LIMITS, service.LAUNCH_LIMITS):

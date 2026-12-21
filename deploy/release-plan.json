@@ -1,14 +1,13 @@
 {
   "schema": 1,
   "application": "planning",
-  "base_commit": "9f41085d2bf6d33b9080d633bf1618756ef2779d",
-  "repository_base_commit": "9f41085d2bf6d33b9080d633bf1618756ef2779d",
+  "base_commit": "ed2f4aecc7ff0f6a23bab4ab6f59df8e9f2f1fc2",
+  "repository_base_commit": "ed2f4aecc7ff0f6a23bab4ab6f59df8e9f2f1fc2",
   "database_migration": false,
   "reviewed_paths": [
-    "planning_center/merchandise.py",
     "planning_center/merchandise_web.py",
     "planning_center/test_merchandise.py",
     "deploy/release-plan.json"
   ],
-  "reason": "Display separate five-tier cost and launch price counts in planning execution."
+  "reason": "Show season-wide color completion and clarify execution column headings."
 }

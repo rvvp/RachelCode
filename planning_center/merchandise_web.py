@@ -322,20 +322,33 @@ def _tracking_view(app, user, query, store):
     picker = f"<form method='get' action='/category-planning' class='inline-filter'><input type='hidden' name='view' value='tracking'><label>年份季节<select name='season'>{options}</select></label><button class='button' type='submit'>查看</button></form>" if plans else ""
     result = service.category_progress(store, season, app.db_path) if season else None
     rows = []
-    if result:
+    footer = ""
+    if result and result["progress"]:
+        completed = planned = 0
         for item in result["progress"]:
-            rate = "—" if item["completion_rate"] is None else f"{item['completion_rate']:.1%}"
-            progress = "尚无企划数量" if item["completion_rate"] is None else f"{item['completed_basis']:,} / {item['planned_basis']:,} {item['completion_basis']}"
+            target = item["planned_colors_tmall"] + item["planned_colors_vip"]
+            actual = item["actual_colors"]
+            planned += target
+            completed += actual
+            progress = f"{actual:,} / {target:,}"
+            rate = f"{actual/target:.1%}" if target else "—"
+            styles = f"{item['actual_styles']:,}"
+            if item["planned_styles"]:
+                styles += f"<br><small>款数完成率 {item['completion_rate']:.1%}</small>"
             cells = "".join(f"<td>{count:,}</td>" for count in item["cost_distribution"] + item["launch_distribution"])
-            rows.append(f"<tr><td>{_esc(item['primary_category'])}</td><td><strong>{_esc(item['category_name'])}</strong></td><td>{progress}</td><td>{rate}</td><td>{item['actual_styles']:,}</td><td>{item['actual_colors']:,}</td>{cells}</tr>")
+            rows.append(f"<tr><td>{_esc(item['primary_category'])}</td><td><strong>{_esc(item['category_name'])}</strong></td><td>{progress}</td><td>{rate}</td><td>{styles}</td><td>{item['actual_colors']:,}</td>{cells}</tr>")
+        total_rate = f"{completed/planned:.1%}" if planned else "—"
+        footer = f"""<tfoot><tr><th scope="row" colspan="2">总进度</th>
+          <th>{completed:,} / {planned:,}</th><th>{total_rate}</th><th colspan="12"></th></tr></tfoot>"""
     labels = "".join(f"<th scope='col'>{label}</th>" for limits in (service.COST_LIMITS,service.LAUNCH_LIMITS)
                      for label in service.band_labels(limits))
     fixed = "".join(f"<th rowspan='2' scope='col'>{name}</th>" for name in
-                    ("一级品类","企划品类","计划完成进度","完成率","实际款数","实际款色数"))
+                    ("一级品类","二级品类","完成进度(款色数)","完成率","实际款数","实际款色数"))
     body = "".join(rows) or "<tr><td colspan='16' class='empty'>保存品类企划和上新计划后，即可查看执行进度。</td></tr>"
-    return f"""<section class='panel'><div class='panel-head'><div><div class='eyebrow'>PLAN EXECUTION</div><h2>品类企划执行追踪</h2><p class='hint'>完成率有款数企划时按款数计算，否则按款色数计算。按上新审核的年份季节和一级品类统计。进度、实际数量和价格带均计入待复核、复核通过待回传、已回传的款色。</p></div>{picker}</div>
+    return f"""<section class='panel'><div class='panel-head'><div><div class='eyebrow'>PLAN EXECUTION</div><h2>品类企划执行追踪</h2><p class='hint'>完成率按实际款色数 ÷ 计划款色数计算。按上新审核的年份季节和一级品类统计。进度、实际数量和价格带均计入待复核、复核通过待回传、已回传的款色。</p></div>{picker}</div>
       <style>
       .progress-grid :is(th,td){{white-space:nowrap;text-align:center;padding:11px 8px;font-variant-numeric:tabular-nums}}
+      .progress-grid tfoot tr th{{background:#dcece3;color:#174b38;font-weight:700;border-top:2px solid #97b6a5}}
       .progress-grid thead th{{background:#edf4ef;color:#254638}}
       .progress-grid thead tr:first-child th:last-child,.progress-grid thead tr:nth-child(2) th:nth-child(n+6){{background:#e7eff7;color:#284766}}
       .progress-grid tbody td:nth-child(7),.progress-grid tbody td:nth-child(12){{border-left:1px solid var(--line)}}
@@ -343,7 +356,7 @@ def _tracking_view(app, user, query, store):
       </style>
       <div class='table-wrap'><table class='merchandise-table progress-grid'><thead><tr>{fixed}
       <th colspan='5' scope='colgroup'>成本价格带（款色数）</th><th colspan='5' scope='colgroup'>上新价格带（款色数）</th>
-      </tr><tr>{labels}</tr></thead><tbody>{body}</tbody></table></div></section>"""
+      </tr><tr>{labels}</tr></thead><tbody>{body}</tbody>{footer}</table></div></section>"""
 
 
 def render_category_planning(app, user, query, store):
