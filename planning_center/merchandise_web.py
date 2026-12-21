@@ -45,12 +45,16 @@ def handle_merchandise_request(app, environ, start_response, user, query, path, 
         return app.html_response(start_response, render_category_planning(app, user, query, store))
     if method == "GET" and path == "/category-planning/export.xlsx":
         return export_season_plan(app, start_response, user, query, store)
-    if method == "GET" and path == "/category-planning/annual-template.xlsx":
+    if method == "GET" and path in ("/category-planning/annual-template.xlsx", "/category-planning/annual-export.xlsx"):
         kind = query.get("kind")
         year = annual_budget.validate_scope(kind, query.get("year"))
-        content = annual_budget.template(kind, year)
+        exporting = path.endswith("/annual-export.xlsx")
+        content = annual_budget.export_saved(store, kind, year) if exporting else annual_budget.template(kind, year)
         filename = f"{year-1}年实际营业额.xlsx" if kind == "actuals" else f"{year}年净销售额目标.xlsx"
+        if exporting:
+            filename = filename.replace(".xlsx", "-已保存.xlsx")
         start_response("200 OK", [
+            ("Cache-Control","private, no-store"),
             ("Content-Type","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
             ("Content-Disposition",f"attachment; filename={kind}.xlsx; filename*=UTF-8''" + quote(filename)),
             ("Content-Length",str(len(content)))])

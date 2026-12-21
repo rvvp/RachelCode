@@ -41,6 +41,29 @@ class PlanTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 budget.read_budget(content, "actuals" if kind=="targets" else "targets", 2027)
 
+    def test_saved_budget_exports(self):
+        import json
+        from planning_center import annual_budget as budget
+        with self.assertRaises(ValueError):
+            budget.export_saved(self.db,"targets",2027)
+        data = dict(year=2027, targets={str(n):["100"]*12 for n in range(52)},
+                    actuals={"店铺":[None,"0"]+["12.35"]*10}, estimates=[12])
+        with service.get_connection(self.db) as db:
+            db.execute("INSERT INTO annual_versions(year,payload,actor,created_at) VALUES(2027,?,?,?)",
+                       (json.dumps(data),"test",service.utc_now()))
+        for kind in ("targets","actuals"):
+            body = budget.export_saved(self.db,kind,2027)
+            records, estimates = budget.read_budget(body,kind,2027)
+            self.assertEqual(records,data[kind])
+            self.assertEqual(estimates,[12] if kind=="actuals" else [])
+            book = load_workbook(io.BytesIO(body))
+            self.assertFalse(book.active.protection.sheet)
+            book.active["E2"] = 123.45
+            stream = io.BytesIO()
+            book.save(stream)
+            edited,_ = budget.read_budget(stream.getvalue(),kind,2027)
+            self.assertEqual(next(iter(edited.values()))[0],"123.45")
+
     def test_annual_comparison(self):
         from planning_center import annual_budget as budget
         data = dict(year=2027, estimates=[], targets={"A":["120"]*12,"B":["300"]*12},

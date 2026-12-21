@@ -32,7 +32,16 @@ def validate_scope(kind, year):
     return int(year)
 
 
-def template(kind, year):
+def export_saved(store, kind, year):
+    year = validate_scope(kind, year)
+    with service.get_connection(store) as db:
+        data = current(db, store, year)
+    if not data[kind]:
+        raise ValueError("该年度尚无已保存的数据，请先下载模板。")
+    return template(kind, year, records=data[kind], estimates=data["estimates"] if kind == "actuals" else ())
+
+
+def template(kind, year, *, records=None, estimates=()):
     from openpyxl import Workbook
     from openpyxl.styles import Font, PatternFill
     from openpyxl.utils import get_column_letter
@@ -44,20 +53,26 @@ def template(kind, year):
     sheet.title = "平台月度目标"
     sheet.freeze_panes = "C2"
     sheet.append(["序号", "销售平台", f"{period}年{'到账' if actual else '目标'}合计", "平台占比",
-                  *[f"{m}月{'实收' if actual else '目标'}" for m in range(1, 13)]])
-    sheet["B52"] = "合计"
-    for i in range(2, 52):
+                  *[f"{m}月{'实收' if actual else '目标'}{'（预估）' if m in estimates else ''}" for m in range(1, 13)]])
+    end = max(50, len(records or {})) + 2
+    sheet.cell(end, 2, "合计")
+    for i, (name, months) in enumerate((records or {}).items(), 2):
+        sheet.cell(i, 2, name).data_type = "s"
+        for j, amount_value in enumerate(months, 5):
+            if amount_value is not None:
+                sheet.cell(i, j, Decimal(str(amount_value)))
+    for i in range(2, end):
         sheet[f"A{i}"] = i - 1
         sheet[f"C{i}"] = f'=IF(COUNT(E{i}:P{i}),SUM(E{i}:P{i}),"")'
-        sheet[f"D{i}"] = f'=IFERROR(C{i}/C52,"")'
+        sheet[f"D{i}"] = f'=IFERROR(C{i}/C${end},"")'
     for j in range(1, 17):
         letter = get_column_letter(j)
         sheet.column_dimensions[letter].width = 24 if j in (2, 3) else 16
         if j >= 3:
-            sheet.cell(52,j,f"=SUM({letter}2:{letter}51)")
-        for i in range(1,53):
+            sheet.cell(end,j,f"=SUM({letter}2:{letter}{end-1})")
+        for i in range(1,end+1):
             cell = sheet.cell(i,j)
-            if i in (1,52):
+            if i in (1,end):
                 cell.fill = PatternFill("solid", fgColor="315447")
                 cell.font = Font(color="FFFFFF",bold=True)
             elif j == 2 or j >= 5:
@@ -254,6 +269,8 @@ def annual_view(app,user,query,store):
             actions += f"""<form method=get action="/category-planning"><input type=hidden name=view value=annual>
               <select name=year aria-label="目标年度" onchange="this.form.submit()">{options}</select></form>"""
         actions += f'<a class="button" href="/category-planning/annual-template.xlsx?kind={kind}&year={year}">下载模板</a>'
+        if data[kind]:
+            actions += f'<a class="button" href="/category-planning/annual-export.xlsx?kind={kind}&year={year}">导出Excel</a>'
         if user["role"]=="admin":
             actions += f"""<form class="inline-form" method=post enctype="multipart/form-data" action="/category-planning/annual-preview">
               <input type=hidden name=kind value="{kind}"><input type=hidden name=year value="{year}">

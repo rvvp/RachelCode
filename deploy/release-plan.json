@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "application": "planning",
-  "base_commit": "bb2c87a01016a48568082e294604516768179030",
-  "repository_base_commit": "bb2c87a01016a48568082e294604516768179030",
+  "base_commit": "316243a0114446249d912452c4e47bdf9e0fc991",
+  "repository_base_commit": "316243a0114446249d912452c4e47bdf9e0fc991",
   "database_migration": false,
   "reviewed_paths": [
-    "planning_center/merchandise_excel.py",
+    "planning_center/annual_budget.py",
     "planning_center/merchandise_web.py",
     "planning_center/test_merchandise.py",
     "deploy/release-plan.json"
   ],
-  "reason": "Show Tmall first and compact monthly columns; accept previous spreadsheet order."
+  "reason": "Export saved annual targets and prior actuals as editable re-importable workbooks."
 }
