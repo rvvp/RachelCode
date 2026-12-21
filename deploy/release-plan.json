@@ -1,14 +1,13 @@
 {
   "schema": 1,
   "application": "planning",
-  "base_commit": "bbac155ac18a57c726dbeadcb841519efa9c1bda",
-  "repository_base_commit": "bbac155ac18a57c726dbeadcb841519efa9c1bda",
+  "base_commit": "fc78402b591c6b1beaf94fb2576814d459c0b541",
+  "repository_base_commit": "fc78402b591c6b1beaf94fb2576814d459c0b541",
   "database_migration": false,
   "reviewed_paths": [
     "planning_center/annual_budget.py",
-    "planning_center/merchandise_web.py",
     "planning_center/test_merchandise.py",
     "deploy/release-plan.json"
   ],
-  "reason": "Allow administrators to edit monthly amounts with version checks and historical snapshots."
+  "reason": "Keep permitted annual actions visible but disabled until the corresponding table has data."
 }

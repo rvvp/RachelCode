@@ -84,6 +84,26 @@ class PlanTests(unittest.TestCase):
         self.assertIsNone(saved["actuals"]["B"][0])
         self.assertEqual(saved["estimates"],[12])
 
+    def test_empty_annual_actions(self):
+        import json
+        from planning_center.annual_budget import annual_view
+        def page(role="admin"):
+            return annual_view(None, {"role":role}, {"year":"2027"}, self.db)
+        empty = page()
+        self.assertEqual(empty.count(" disabled "),4)
+        self.assertEqual(empty.count(">修改</button>"),2)
+        self.assertEqual(empty.count(">导出Excel</button>"),2)
+        self.assertNotIn(">修改<",page("planner"))
+        data = dict(year=2027,targets={"A":["100"]*12},actuals={},estimates=[])
+        with service.get_connection(self.db) as db:
+            db.execute("INSERT INTO annual_versions(year,payload,actor,created_at) VALUES(2027,?,?,?)",
+                       (json.dumps(data),"test",service.utc_now()))
+        saved = page()
+        self.assertEqual(saved.count(" disabled "),2)
+        self.assertIn("annual-export.xlsx?kind=targets",saved)
+        self.assertIn("&edit=targets",saved)
+        self.assertNotIn("&edit=actuals",saved)
+
     def test_annual_comparison(self):
         from planning_center import annual_budget as budget
         data = dict(year=2027, estimates=[], targets={"A":["120"]*12,"B":["300"]*12},

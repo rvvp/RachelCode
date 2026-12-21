@@ -317,6 +317,8 @@ def annual_view(app,user,query,store):
         actions += f'<a class="button" href="/category-planning/annual-template.xlsx?kind={kind}&year={year}">下载模板</a>'
         if data[kind]:
             actions += f'<a class="button" href="/category-planning/annual-export.xlsx?kind={kind}&year={year}">导出Excel</a>'
+        else:
+            actions += '<button class="button" type="button" disabled title="请先导入并确认保存本表数据">导出Excel</button>'
         if user["role"]=="admin":
             actions += f"""<form class="inline-form" method=post enctype="multipart/form-data" action="/category-planning/annual-preview">
               <input type=hidden name=kind value="{kind}"><input type=hidden name=year value="{year}">
@@ -325,9 +327,12 @@ def annual_view(app,user,query,store):
               <button class=primary>导入Excel</button></form>"""
             if data[kind]:
                 actions += f'<a class="button" href="/category-planning?view=annual&year={year}&edit={kind}">修改</a>'
+            else:
+                actions += '<button class="button" type="button" disabled title="请先导入并确认保存本表数据">修改</button>'
         return actions + "</div>"
     return """<style>.budget+.budget{margin-top:20px}.budget small{color:var(--muted)}
     .budget tbody .yoy{background:#f1f7f4;color:#315447}
+    .budget button.button:disabled{background:#eff1f0;color:#727b76;border-color:#dce1de;cursor:not-allowed;opacity:1}
     .budget table{min-width:max-content;font-variant-numeric:tabular-nums}
     .budget :is(th,td){text-align:right;white-space:nowrap;padding:10px 12px}
     .budget tr>:first-child{position:sticky;left:0;text-align:left;background:white;z-index:1}
