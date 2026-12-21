@@ -1,13 +1,14 @@
 {
   "schema": 1,
   "application": "planning",
-  "base_commit": "dc294ad237e06f35998035d4561821931c416f76",
-  "repository_base_commit": "dc294ad237e06f35998035d4561821931c416f76",
+  "base_commit": "62ec0486ab6351766ccc952ef8e950a09b2596b9",
+  "repository_base_commit": "62ec0486ab6351766ccc952ef8e950a09b2596b9",
   "database_migration": false,
   "reviewed_paths": [
+    "planning_center/merchandise.py",
     "planning_center/merchandise_web.py",
     "planning_center/test_merchandise.py",
     "deploy/release-plan.json"
   ],
-  "reason": "Fix empty category-planning season state: expose create season and allow template download before a season record exists."
+  "reason": "Align seasonal execution counts and price distributions from review submission onward."
 }

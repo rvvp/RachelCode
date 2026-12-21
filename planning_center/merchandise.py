@@ -197,24 +197,6 @@ def category_progress(db_path, season_year, pricing_db_path=None):
         return None
     pricing_path = pricing_db_path or db_path
     with closing(_readonly_connection(pricing_path)) as connection:
-        actual_rows = connection.execute(
-            """WITH ranked AS (
-                 SELECT sp.style_code, pr.status, pr.category, pr.cost, pr.launch_price
-                 FROM source_products sp JOIN pricing_records pr ON pr.id = (
-                     SELECT id FROM pricing_records WHERE source_product_id = sp.id
-                     ORDER BY created_at DESC, id DESC LIMIT 1
-                 ) WHERE sp.season_year = ?
-               )
-               SELECT r.category, COUNT(*) AS colors, COUNT(DISTINCT r.style_code) AS styles,
-                      SUM(CASE WHEN r.status IN ('confirmed','published') THEN 1 ELSE 0 END) AS reviewed_colors,
-                      COUNT(DISTINCT CASE WHEN r.status IN ('confirmed','published') THEN r.style_code END) AS reviewed_styles,
-                      SUM(CASE WHEN r.status = 'published' THEN 1 ELSE 0 END) AS published_colors,
-                      COUNT(DISTINCT CASE WHEN r.status = 'published' THEN r.style_code END) AS published_styles,
-                      AVG(r.cost) AS avg_cost, AVG(r.launch_price) AS avg_launch
-               FROM ranked r WHERE r.status IN ('suggested','review_pending','confirmed','published')
-               GROUP BY r.category""",
-            (str(season_year),),
-        ).fetchall()
         bands = connection.execute(
             "SELECT label, lower_bound, upper_bound FROM price_bands WHERE enabled = 1 ORDER BY sort_order, id"
         ).fetchall()
@@ -225,40 +207,43 @@ def category_progress(db_path, season_year, pricing_db_path=None):
                      SELECT id FROM pricing_records WHERE source_product_id = sp.id
                      ORDER BY created_at DESC, id DESC LIMIT 1
                  ) WHERE sp.season_year = ?
-               ) SELECT category, cost, launch_price FROM ranked
-               WHERE status IN ('confirmed','published')""",
+               ) SELECT * FROM ranked
+               WHERE status IN ('review_pending','confirmed','published')""",
             (str(season_year),),
         ).fetchall()
     def band_for(value):
+        if value is None:
+            return "缺少金额"
         for band in bands:
             low, high = band["lower_bound"], band["upper_bound"]
             if (low is None or float(value) > float(low)) and (high is None or float(value) <= float(high)):
                 return band["label"]
         return "未配置价格带"
     from collections import Counter, defaultdict
-    distributions = defaultdict(lambda: {"cost": Counter(), "launch": Counter()})
+    # All metrics use the same latest pricing row per source color.
+    actual = defaultdict(list)
     for row in price_rows:
-        distributions[row["category"]]["cost"][band_for(row["cost"])] += 1
-        distributions[row["category"]]["launch"][band_for(row["launch_price"])] += 1
-    actual = {row["category"]: dict(row) for row in actual_rows}
+        actual[row["category"]].append(row)
     output = []
     for item in plan["items"]:
-        row = actual.get(item["primary_category"], {})
-        actual_styles = int(row.get("styles") or 0)
-        actual_colors = int(row.get("colors") or 0)
+        rows = actual[item["primary_category"]]
+        reviewed = [r for r in rows if r["status"] in ("confirmed", "published")]
+        published = [r for r in rows if r["status"] == "published"]
+        actual_styles = len({r["style_code"] for r in rows})
+        actual_colors = len(rows)
         has_style_plan = item["planned_styles"] is not None
         planned = int(item["planned_styles"] or 0) if has_style_plan else int(item["planned_colors_tmall"] or 0) + int(item["planned_colors_vip"] or 0)
-        completed = int(row.get("published_styles" if has_style_plan else "published_colors") or 0)
+        completed = actual_styles if has_style_plan else actual_colors
         output.append({
             **item, "actual_styles": actual_styles, "actual_colors": actual_colors,
-            "reviewed_styles": int(row.get("reviewed_styles") or 0),
-            "reviewed_colors": int(row.get("reviewed_colors") or 0),
-            "published_styles": int(row.get("published_styles") or 0),
-            "published_colors": int(row.get("published_colors") or 0),
+            "reviewed_styles": len({r["style_code"] for r in reviewed}),
+            "reviewed_colors": len(reviewed),
+            "published_styles": len({r["style_code"] for r in published}),
+            "published_colors": len(published),
             "completion_basis": "款数" if has_style_plan else "款色数",
             "planned_basis": planned, "completed_basis": completed,
             "completion_rate": (completed / planned) if planned else None,
-            "cost_distribution": dict(distributions[item["category_name"]]["cost"]),
-            "launch_distribution": dict(distributions[item["category_name"]]["launch"]),
+            "cost_distribution": dict(Counter(band_for(r["cost"]) for r in rows)),
+            "launch_distribution": dict(Counter(band_for(r["launch_price"]) for r in rows)),
         })
     return {**plan, "progress": output}

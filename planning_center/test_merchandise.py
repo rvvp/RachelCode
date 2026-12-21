@@ -106,6 +106,29 @@ class PlanTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"同款"):
             excel.parse_rows([row],self.season,True)
 
+    def test_tracking_from_review_submission(self):
+        import sqlite3
+        audit = self.db.with_name("pricing.db")
+        with sqlite3.connect(audit) as db:
+            db.executescript("""
+                CREATE TABLE source_products(id,style_code,season_year);
+                CREATE TABLE pricing_records(id,source_product_id,created_at,status,category,cost,launch_price);
+                CREATE TABLE price_bands(id,sort_order,enabled,label,lower_bound,upper_bound);
+                INSERT INTO price_bands VALUES(1,1,1,'低',NULL,300),(2,2,1,'高',300,NULL);
+                INSERT INTO source_products VALUES(1,'ABC','2027春夏'),(2,'ABC','2027春夏'),
+                    (3,'VYS1','2027春夏'),(4,'VYS2','2027秋冬'),(5,'VYS3','2027春夏');
+            """)
+            for i,status in enumerate(['review_pending','confirmed','published','published','review_pending','suggested'],1):
+                db.execute("INSERT INTO pricing_records VALUES(?,?,?,?,'连衣裙',150,599)",(i,min(i,5),i,status))
+        for rev,styles,count in [(0,None,3),(1,5,2)]:
+            service.save_revision(self.db,self.season,rev,"test",items=[dict(self.item,planned_styles=styles)])
+            row = service.category_progress(self.db,self.season,audit)["progress"][0]
+            self.assertEqual((row["actual_styles"],row["actual_colors"]),(2,3))
+            self.assertEqual(row["completed_basis"],count)
+            self.assertEqual(row["completion_rate"],count/(styles or 10))
+            self.assertEqual(row["cost_distribution"],{"低":3})
+            self.assertEqual(row["launch_distribution"],{"高":3})
+
     def test_history_and_tracking(self):
         audit = self.db.with_name("review.db")
         init_db(audit)

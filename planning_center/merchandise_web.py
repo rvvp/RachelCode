@@ -316,7 +316,7 @@ def _season_view(app, user, query, store):
 
 
 def _distribution_text(values):
-    return "、".join(f"{_esc(label)} {int(count)}" for label, count in values.items()) or "暂无已复核资料"
+    return "、".join(f"{_esc(label)} {int(count)}" for label, count in values.items()) or "暂无待复核及后续阶段资料"
 
 
 def _tracking_view(app, user, query, store):
@@ -332,7 +332,7 @@ def _tracking_view(app, user, query, store):
             progress = "尚无企划数量" if item["completion_rate"] is None else f"{item['completed_basis']:,} / {item['planned_basis']:,} {item['completion_basis']}"
             rows.append(f"<tr><td>{_esc(item['primary_category'])}</td><td><strong>{_esc(item['category_name'])}</strong></td><td>{progress}</td><td>{rate}</td><td>{item['actual_styles']:,}</td><td>{item['actual_colors']:,}</td><td>{_distribution_text(item['cost_distribution'])}</td><td>{_distribution_text(item['launch_distribution'])}</td></tr>")
     body = "".join(rows) or "<tr><td colspan='8' class='empty'>保存品类企划和上新计划后，即可查看执行进度。</td></tr>"
-    return f"""<section class='panel'><div class='panel-head'><div><div class='eyebrow'>PLAN EXECUTION</div><h2>品类企划执行追踪</h2><p class='hint'>完成率有款数企划时按款数计算，否则按款色数计算。实际数含已测算及后续阶段，完成率按已回传数量计算，价格带统计已复核和已回传款色。</p></div>{picker}</div>
+    return f"""<section class='panel'><div class='panel-head'><div><div class='eyebrow'>PLAN EXECUTION</div><h2>品类企划执行追踪</h2><p class='hint'>完成率有款数企划时按款数计算，否则按款色数计算。按上新审核的年份季节和一级品类统计。进度、实际数量和价格带均计入待复核、复核通过待回传、已回传的款色。</p></div>{picker}</div>
       <div class='table-wrap'><table class='merchandise-table'><thead><tr><th>一级品类</th><th>企划品类</th><th>计划完成进度</th><th>完成率</th><th>实际款数</th><th>实际款色数</th><th>成本价格带（款色数）</th><th>上新价格带（款色数）</th></tr></thead><tbody>{body}</tbody></table></div></section>"""
 
 
