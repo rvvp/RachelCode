@@ -126,8 +126,20 @@ class PlanTests(unittest.TestCase):
             self.assertEqual((row["actual_styles"],row["actual_colors"]),(2,3))
             self.assertEqual(row["completed_basis"],count)
             self.assertEqual(row["completion_rate"],count/(styles or 10))
-            self.assertEqual(row["cost_distribution"],{"低":3})
-            self.assertEqual(row["launch_distribution"],{"高":3})
+            self.assertEqual(row["cost_distribution"],[3,0,0,0,0])
+            self.assertEqual(row["launch_distribution"],[0,0,3,0,0])
+
+        from types import SimpleNamespace
+        from planning_center.merchandise_web import _tracking_view
+        page = _tracking_view(SimpleNamespace(db_path=audit), {}, {}, self.db)
+        self.assertEqual(page.count("scope='colgroup'"), 2)
+        self.assertEqual(page.count("<td>"), 16)
+        self.assertIn("1201以上",page)
+
+    def test_price_band_limits(self):
+        for limits in (service.COST_LIMITS, service.LAUNCH_LIMITS):
+            rows = [{"v":v+d} for v in limits for d in (0,0.01)]
+            self.assertEqual(service.band_counts(rows,"v",limits),[1,2,2,2,1])
 
     def test_history_and_tracking(self):
         audit = self.db.with_name("review.db")

@@ -191,15 +191,30 @@ def save_revision(db_path, season, revision, actor, items=None, *, layout=None):
                      (plan["status"],plan["version_no"],actor,now,plan["id"]))
 
 
+COST_LIMITS = (150, 250, 350, 500)
+LAUNCH_LIMITS = (300, 500, 800, 1200)
+
+
+def band_labels(limits):
+    return [f"{limits[0]}以下", *(f"{a+1}-{b}" for a,b in zip(limits, limits[1:])),
+            f"{limits[-1]+1}以上"]
+
+
+def band_counts(rows, field, limits):
+    from bisect import bisect_left
+    counts = [0] * (len(limits)+1)
+    for row in rows:
+        if row[field] is not None:
+            counts[bisect_left(limits, float(row[field]))] += 1
+    return counts
+
+
 def category_progress(db_path, season_year, pricing_db_path=None):
     plan = get_season_plan(db_path, season_year)
     if not plan:
         return None
     pricing_path = pricing_db_path or db_path
     with closing(_readonly_connection(pricing_path)) as connection:
-        bands = connection.execute(
-            "SELECT label, lower_bound, upper_bound FROM price_bands WHERE enabled = 1 ORDER BY sort_order, id"
-        ).fetchall()
         price_rows = connection.execute(
             """WITH ranked AS (
                  SELECT sp.style_code, pr.status, pr.category, pr.cost, pr.launch_price
@@ -211,15 +226,7 @@ def category_progress(db_path, season_year, pricing_db_path=None):
                WHERE status IN ('review_pending','confirmed','published')""",
             (str(season_year),),
         ).fetchall()
-    def band_for(value):
-        if value is None:
-            return "缺少金额"
-        for band in bands:
-            low, high = band["lower_bound"], band["upper_bound"]
-            if (low is None or float(value) > float(low)) and (high is None or float(value) <= float(high)):
-                return band["label"]
-        return "未配置价格带"
-    from collections import Counter, defaultdict
+    from collections import defaultdict
     # All metrics use the same latest pricing row per source color.
     actual = defaultdict(list)
     for row in price_rows:
@@ -243,7 +250,7 @@ def category_progress(db_path, season_year, pricing_db_path=None):
             "completion_basis": "款数" if has_style_plan else "款色数",
             "planned_basis": planned, "completed_basis": completed,
             "completion_rate": (completed / planned) if planned else None,
-            "cost_distribution": dict(Counter(band_for(r["cost"]) for r in rows)),
-            "launch_distribution": dict(Counter(band_for(r["launch_price"]) for r in rows)),
+            "cost_distribution": band_counts(rows, "cost", COST_LIMITS),
+            "launch_distribution": band_counts(rows, "launch_price", LAUNCH_LIMITS),
         })
     return {**plan, "progress": output}
