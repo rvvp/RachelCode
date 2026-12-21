@@ -5,7 +5,8 @@ from openpyxl import Workbook, load_workbook
 from openpyxl.utils import get_column_letter as col
 from openpyxl.styles import Alignment, Font, PatternFill, Border, Side
 
-GROUPS = ("唯品上新计划", "天猫上新计划", "月上新计划")
+OLD_GROUPS = ("唯品上新计划", "天猫上新计划", "月上新计划")
+GROUPS = ("天猫上新计划", "唯品上新计划", "月上新计划")
 BASE = ["一级品类","自营","占比","二级品类","天猫SKU","唯品SKU","计划款数","自营合计","天猫渠道","唯品渠道"]
 
 
@@ -37,7 +38,8 @@ def validate_layout(layout, previous):
 
 
 def columns(layout):
-    return [f["id"] for f in fields(layout)] + list(range(10,34))
+    # Keep persisted channel keys and form field IDs stable across template versions.
+    return [f["id"] for f in fields(layout)] + [*range(18,26), *range(10,18), *range(26,34)]
 
 
 def custom_value(value):
@@ -151,7 +153,10 @@ def read_excel(content, season, layout=None):
     if legacy:
         titles[6] = BASE[6]
     expected = [f["name"] for f in fields(layout)] + headers(season)[10:]
-    if titles != expected or tuple(rows[0][len(order)-24:-1:8]) != GROUPS:
+    groups = tuple(rows[0][len(order)-24:-1:8])
+    if groups == OLD_GROUPS:
+        order[-24:] = range(10,34)
+    if titles != expected or groups not in (GROUPS, OLD_GROUPS):
         raise ValueError("请按当前季节模板保留表头、月份和渠道顺序。")
     def normalize(row):
         data = dict(zip(order,row))
@@ -217,7 +222,7 @@ def build_excel(season, items, layout=None):
             sheet.cell(end+1,j,f'=IF(OR({denom}=0,{denom}=""),"",{col(j)}{end}/{denom})')
     thin=Side(style="thin",color="A0A0A0")
     for j,key in enumerate(order,1):
-        sheet.column_dimensions[col(j)].width = [16,9,10,18,12,12,12,12,15,15][key] if key<10 else 20 if key>=34 else 9
+        sheet.column_dimensions[col(j)].width = [16,9,10,18,12,12,12,12,15,15][key] if key<10 else 20 if key>=34 else 9 if key in (17,25,33) else 6
     for n,row in enumerate(sheet.rows,1):
         sheet.row_dimensions[n].height=36 if n==1 else 24
         for j,c in enumerate(row,1):

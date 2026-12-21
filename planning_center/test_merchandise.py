@@ -164,3 +164,16 @@ class PlanTests(unittest.TestCase):
         save(1,items=[dict(self.item,planned_styles=5)])
         self.assertEqual(progress()["progress"][0]["planned_basis"],5)
         self.assertEqual(service.get_season_plan(self.db,self.season,1)["items"],[self.item])
+
+    def test_channel_order_and_old_template(self):
+        book = load_workbook(io.BytesIO(excel.build_excel(self.season,[self.item])))
+        sheet = book.active
+        self.assertEqual((sheet["K1"].value,sheet["S1"].value),("天猫上新计划","唯品上新计划"))
+        self.assertEqual((sheet["Q3"].value,sheet["Y3"].value),(6,4))
+        self.assertEqual(sheet.column_dimensions["K"].width,6)
+        self.assertEqual(sheet.column_dimensions["R"].width,9)
+        for a,b in [("K1","S1"),("Q3","Y3")]:
+            sheet[a].value,sheet[b].value = sheet[b].value,sheet[a].value
+        stream = io.BytesIO()
+        book.save(stream)
+        self.assertEqual(excel.read_excel(stream.getvalue(),self.season),[self.item])

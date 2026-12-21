@@ -265,7 +265,7 @@ def _season_view(app, user, query, store):
                 totals[j]+=value
             content=_esc(value)
             if editing and (j in INPUTS or j>=34):
-                content=f'<input name="r{n}_{j}" value="{content}" aria-label="{n+3}行 {_esc(labels[j])}" style="width:{110 if j>=34 or j in (0,3,8,9) else 65}px;padding:5px">'
+                content=f'<input name="r{n}_{j}" value="{content}" aria-label="{n+3}行 {_esc(labels[j])}" style="width:{110 if j>=34 or j in (0,3,8,9) else 42 if j>=10 else 65}px;padding:5px">'
             cells.append(f"<td {'hidden' if j in invisible else ''}>{content}</td>")
         body.append("<tr>"+"".join(cells)+"</tr>")
     totals[0:4]=["合计",total,"100%" if total else "—",""]
@@ -291,6 +291,8 @@ def _season_view(app, user, query, store):
     return f"""<style>
       .season-scroll{{overflow:auto;max-height:65vh}}.season-grid{{width:max-content;min-width:100%;font-variant-numeric:tabular-nums}}
       .season-grid :is(th,td){{text-align:center;padding:9px 12px;white-space:nowrap;border-right:1px solid #e2e8e4}}
+      .season-grid tr>:nth-last-child(-n+24):not(:nth-last-child(8n+1)):not([colspan]){{padding-inline:4px;width:46px;min-width:46px}}
+      .season-grid tfoot tr:last-child td:nth-last-child(-n+24){{font-size:12px}}
       .season-grid thead{{position:sticky;top:0;z-index:3}}.season-grid thead tr:first-child th{{background:#deebe3;color:#244838}}
       .season-grid thead tr:nth-child(2) th{{background:#315447;color:white}}
       .season-grid tr>:first-child{{position:sticky;left:0;background:#f5f8f5;font-weight:bold;z-index:1}}
