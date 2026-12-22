@@ -2,6 +2,7 @@ import html
 import hashlib
 import hmac
 import io
+import json
 import re
 import sqlite3
 import zipfile
@@ -11,7 +12,7 @@ from urllib.parse import quote, urlencode
 
 from catalog_backend.concurrency import FileSlotPool, TaskCapacityError
 from openpyxl import Workbook
-from . import aliases, batch, charts, store
+from . import aliases, batch, charts, classification, store
 
 
 URL = "/document-library"
@@ -21,7 +22,7 @@ LIMIT = 20 * 1024 * 1024
 REPORT_BATCH_LIMIT = 50
 REPORT_BATCH_FILES_LIMIT = 85 * 1024 * 1024
 REPORT_BATCH_REQUEST_LIMIT = 90 * 1024 * 1024
-SIZE_TEMPLATE = Path(__file__).resolve().parents[1] / "assets" / "size-chart-template.xlsx"
+SIZE_TEMPLATE = charts.TEMPLATE
 XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 ESC = html.escape
 
@@ -99,7 +100,16 @@ def handle(app, environ, start, user, query, method):
             return page("当前账号没有维护权限。", "403 Forbidden")
         pool = FileSlotPool(root / "locks", "document-library", 2, wait_seconds=0)
         with pool.acquire(), closing(store.connect(root)) as conn, conn:
-            if method == "POST":
+            if action in {"classification-sheet", "classify"}:
+                if kind != "size" or not writer:
+                    return page("无权确认模板。", "403 Forbidden")
+                secret = str(app.session_secret)
+                if action == "classification-sheet" and method == "GET":
+                    records = classification.pending(conn, app.db_path, secret)
+                    return binary(start, classification.workbook(records), "历史尺寸表分类.xlsx", XLSX_TYPE)
+                if method != "POST" or action != "classify":
+                    return page("不支持此操作。", "405 Method Not Allowed")
+            if method == "POST" and action != "classify":
                 conn.execute("BEGIN IMMEDIATE")
             record_id = int(query.get("id") or 0)
             record = conn.execute("SELECT * FROM records WHERE id=? AND kind=?", (record_id, kind)).fetchone()
@@ -117,6 +127,19 @@ def handle(app, environ, start, user, query, method):
                 if not isinstance(supplied, str) or not hmac.compare_digest(supplied, csrf):
                     return page("请重新打开资料库后再试。", "403 Forbidden")
                 actor = user["username"]
+                if action == "classify":
+                    if "payload" in form:
+                        items = json.loads(form["payload"])
+                        if classification.sign(secret + csrf, items) != form.get("signature"):
+                            raise ValueError("确认信息无效，请重新预览。")
+                        conn.execute("BEGIN IMMEDIATE")
+                        classification.review(conn, app.db_path, secret, items, href, csrf, actor)
+                        return app.redirect(start, href)
+                    file = files.get("classification")
+                    if file is None or isinstance(file, list) or file.file is None:
+                        raise ValueError("请选择历史分类清单。")
+                    items = classification.choices(file.file.read())
+                    return page(classification.review(conn, app.db_path, secret, items, href, csrf))
                 if action == "batch-delete":
                     raw = form.get("ids", "")
                     ids = raw.split(",") if isinstance(raw, str) else []
@@ -203,6 +226,17 @@ def handle(app, environ, start, user, query, method):
                         if not name.lower().endswith(".xlsx"):
                             raise ValueError("尺寸表只接受 .xlsx 文件。")
                         parsed = charts.blocks(charts.read(data))
+                        for code, layout, sheet, block_row in parsed.values():
+                            if layout in ("上装套装", "上下套装"):
+                                right = str(sheet.cell(block_row, 12).value or "").strip()
+                                if right and right.casefold() != code.casefold():
+                                    raise ValueError(f"{code} 套装左右款号不一致。")
+                            elif layout in charts.LEGACY and any(sheet.cell(block_row + 1, c).value for c in (11, 12)):
+                                raise ValueError(f"{code} 无法识别表头，请使用最新版尺寸表模板。")
+                        if record and record["chart_type"] in charts.SHEETS and any(
+                            block[1] in charts.LEGACY for block in parsed.values()
+                        ):
+                            raise ValueError("已使用新模板，请勿用旧模板覆盖。")
                         if len(parsed) > 200 or record and len(parsed) != 1:
                             raise ValueError("一次最多导入 200 款，替换时请上传单款文件。")
                         if any(cell.data_type == "f" for _, _, sheet, row in parsed.values()
@@ -313,11 +347,16 @@ def download(conn, start, page, kind, rows, selected, action):
             mapping.save(index)
             archive.writestr("款号与报告对应.xlsx", index.getvalue())
         return binary(start, output.getvalue(), "检测报告.zip", "application/zip")
+    template = None
     for row in rows:
         if row["file_id"] not in cached:
             data = conn.execute("SELECT content FROM files WHERE id=?", (row["file_id"],)).fetchone()[0]
             cached[row["file_id"]] = charts.blocks(charts.read(data))
         block = cached[row["file_id"]][row["source_code"].casefold()]
+        if row["chart_type"] in charts.SHEETS and block[1] in charts.LEGACY:
+            if template is None:
+                template = charts.read(SIZE_TEMPLATE.read_bytes())
+            block = charts.converted(block, row["chart_type"], template)
         for code in aliases.codes_for(conn, row["id"]):
             if not selected or code.casefold() in selected:
                 entries.append((code, block))
@@ -529,7 +568,8 @@ def listing(conn, kind, href, where, params, query, selected, writer, csrf, show
                         f'data-count="{len(links)}">删除</button>')
         latest = conn.execute("SELECT actor,created_at FROM audit WHERE record_id=? ORDER BY id DESC LIMIT 1",
                               (row["id"],)).fetchone()
-        detail = ("" if kind == "size" else f'<td>{len(links)}</td>')
+        label = "待分类" if row["chart_type"] in charts.LEGACY else row["chart_type"]
+        detail = f'<td>{ESC(label)}</td>' if kind == "size" else f'<td>{len(links)}</td>'
         items.append(f'<tr><td><input type="checkbox" value="{row["id"]}" aria-label="选择资料"></td>'
                      f'<td>{ESC(row["source_code"] if kind == "size" else row["title"])}</td>'
                      f'{detail}<td>{ESC("、".join(visible))}</td>'
@@ -636,6 +676,7 @@ def listing(conn, kind, href, where, params, query, selected, writer, csrf, show
     </section>
     <section id="library-list" class="panel" style="margin-top:16px">
       <h2>{LABELS[kind]}列表</h2>
+      {classification.controls(href, csrf) if kind == "size" and writer else ""}
       <p class="library-list-summary">共 {count} 条 · 第 {current} / {pages} 页</p>
       {f'<p>未匹配款号：{ESC(missing)}</p>' if missing else ""}
       {hints}
@@ -648,9 +689,9 @@ def listing(conn, kind, href, where, params, query, selected, writer, csrf, show
         </div>
       </div>
       <div class="table-wrap"><table id="library-results"><thead><tr><th>选择</th>
-        <th>{"款号" if kind == "size" else "报告"}</th>{"" if kind == "size" else "<th>关联数量</th>"}
+        <th>{"款号" if kind == "size" else "报告"}</th><th>{"尺寸表类型" if kind == "size" else "关联数量"}</th>
         <th>关联款号</th><th>更新时间 / 更新人</th><th>操作</th></tr></thead>
-        <tbody>{"".join(items) or '<tr><td colspan="5">暂无资料</td></tr>'}</tbody></table></div>
+        <tbody>{"".join(items) or '<tr><td colspan="6">暂无资料</td></tr>'}</tbody></table></div>
       <div class="tools">{pagination}</div>
       {f"<details><summary>已删除资料</summary><ul>{inactive}</ul></details>" if inactive else ""}
     </section>

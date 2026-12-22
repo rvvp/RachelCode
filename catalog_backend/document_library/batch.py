@@ -101,14 +101,22 @@ def update(conn, path, parsed, name, data, actor, secret, confirmation):
 
     changes, unchanged, versions = [], [], []
     previous_id = None
+    template = None
     for row, block in sorted(targets.values(), key=lambda pair: pair[0]["file_id"]):
         if previous_id != row["file_id"]:
             previous_id = row["file_id"]
             raw = conn.execute("SELECT content FROM files WHERE id=?", (previous_id,)).fetchone()[0]
             previous = charts.blocks(charts.read(raw))
         linked = aliases.codes_for(conn, row["id"])
-        versions.append((row["id"], previous_id, linked))
+        versions.append((row["id"], previous_id, linked, row["chart_type"]))
         original = previous[row["source_code"].casefold()]
+        if row["chart_type"] in charts.SHEETS:
+            if block[1] in charts.LEGACY:
+                raise ValueError(f"{block[0]} 请使用新模板更新。")
+            if original[1] in charts.LEGACY:
+                if template is None:
+                    template = charts.read(charts.TEMPLATE.read_bytes())
+                original = charts.converted(original, row["chart_type"], template)
         if values(original) == values(block):
             unchanged.append(block[0])
         else:

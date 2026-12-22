@@ -1,4 +1,5 @@
 import hashlib
+import html
 import json
 import io
 import re
@@ -16,7 +17,7 @@ from tests import test_app
 def workbook():
     book = Workbook()
     sheet = book.active
-    for index, (kind, (width, ranges, identifiers)) in enumerate(charts.TYPES.items()):
+    for index, (kind, (width, ranges, identifiers)) in enumerate(list(charts.TYPES.items())[:4]):
         row = index * 11 + 1
         for col in identifiers:
             sheet.cell(row, col - 1, "款号")
@@ -42,6 +43,25 @@ def workbook():
 
 
 class WorkbookTests(unittest.TestCase):
+    def test_six_layouts_roundtrip(self):
+        book = charts.read(charts.TEMPLATE.read_bytes())
+        for i, sheet in enumerate(book):
+            sheet["B1"] = f"S{i}"
+        book["套装模板"]["B12"] = "S5"
+        book["上装模板"]["L3"] = 38
+        book["半裙"]["G3"] = "备注内容"
+        book["裤子"]["J3"] = 0
+        blocks = charts.blocks(book)
+        self.assertEqual({b[1] for b in blocks.values()}, set(charts.SHEETS) | {"上下套装", "上装套装"})
+        result = charts.blocks(charts.read(charts.export([(b[0], b) for b in blocks.values()])))
+        for key, cell, expected in (("s1", 12, 38), ("s3", 7, "备注内容"), ("s4", 10, 0)):
+            _, kind, sheet, start = result[key]
+            self.assertEqual(kind, blocks[key][1])
+            self.assertEqual(sheet.cell(start + 2, cell).value, expected)
+        plain = charts.read(charts.TEMPLATE.read_bytes())
+        plain["半裙"]["B1"] = "B001"
+        self.assertEqual(list(charts.blocks(plain)), ["b001"])
+
     def test_four_types_and_aliases(self):
         data = workbook()
         blocks = charts.blocks(charts.read(data))
@@ -128,6 +148,49 @@ class LibraryRouteTests(unittest.TestCase):
         self.assertTrue(self.upload("size", "new.xlsx", output.getvalue())["status"].startswith("302"))
         self.assertIn("未自动合并", self.request(path, cookie=self.a)["body"].decode())
 
+    def test_classification_preview_confirm_and_stale(self):
+        from catalog_backend import db
+        with closing(sqlite3.connect(self.fixture.db_path)) as conn, conn:
+            conn.row_factory = sqlite3.Row
+            actor = conn.execute("SELECT id FROM users WHERE username='a_editor'").fetchone()[0]
+            for code, suffix, category in (("TEST0", "001", "连衣裙"), ("TEST1", "001", "裤子"),
+                                           ("TEST1", "002", "半裙")):
+                db.create_product(conn, dict(style_code=code, style_color=code+suffix, category=category), actor, "A")
+        book = charts.read(workbook())
+        book.active["E2"], book.active["E3"] = "衣长(cm)", 89.5
+        book.active["G13"], book.active["G14"] = "腰围(cm)", 64
+        original = io.BytesIO()
+        book.save(original)
+        self.upload("size", "legacy.xlsx", original.getvalue())
+        path = "/document-library?kind=size&action="
+        download = path + "classification-sheet"
+        self.assertTrue(self.request(download, cookie=self.b)["status"].startswith("403"))
+        review = charts.read(self.request(download, cookie=self.a)["body"])
+        self.assertEqual(review.active.max_row, 3)
+        self.assertEqual(review.active["D2"].value, "连衣裙")
+        self.assertEqual(review.active["D3"].value, "待确认")
+        review.active["E3"] = "裤子"
+        data = io.BytesIO()
+        review.save(data)
+        response = self.request(path + "classify", method="POST", cookie=self.a,
+            content_type="multipart/form-data; boundary=----WebKitFormBoundaryCatalogTest",
+            body=self.fixture.build_multipart("classification", "check.xlsx", data.getvalue(),
+                                              extra_fields={"csrf": self.csrf}))
+        self.assertEqual(response["status"], "200 OK")
+        body = response["body"].decode()
+        self.assertIn("确认转换 2 份", body)
+        form = {name: html.unescape(value) for name, value in re.findall('name="(csrf|payload|signature)" value="([^"]+)"', body)}
+        def confirm():
+            return self.request(path + "classify", method="POST", cookie=self.a, body=urlencode(form).encode())
+        self.assertEqual(charts.read(self.request(download, cookie=self.a)["body"]).active.max_row, 3)
+        self.assertTrue(confirm()["status"].startswith("302"))
+        self.assertTrue(confirm()["status"].startswith("400"))
+        self.assertEqual(self.request(path+"original&id=1", cookie=self.a)["body"], original.getvalue())
+        dress = charts.read(self.request(path+"export&id=1", cookie=self.b)["body"]).active
+        self.assertEqual((dress["G2"].value, dress["G3"].value), ("裙长(cm)", 89.5))
+        pants = charts.read(self.request(path+"export&id=2", cookie=self.b)["body"]).active
+        self.assertEqual((pants["C3"].value, pants["E3"].value), (64, "/"))
+
     def test_size_template_download(self):
         path = "/document-library?kind=size&action=size-template"
         self.assertIn("下载尺寸表模板".encode(), self.request("/document-library", cookie=self.a)["body"])
@@ -140,7 +203,7 @@ class LibraryRouteTests(unittest.TestCase):
         self.assertEqual(headers["Content-Type"], "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
         self.assertTrue(headers["Content-Disposition"].startswith("attachment;"))
         self.assertEqual(hashlib.sha256(response["body"]).hexdigest(),
-                         "4680a095382edb14baf21211fedcb54db5eff59f0be7bad3fe099ea9151b4724")
+                         "1c7f0933553a9691fe6b621457350a5bb029635bbd1a5babf3cd9720010b8ea0")
 
     def test_import_alias_export_and_password_scope(self):
         self.assertTrue(self.request("/document-library")["status"].startswith("302"))
