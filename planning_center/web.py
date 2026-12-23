@@ -25,6 +25,14 @@ from catalog_backend.uploads import detect_image_content_type
 from planning_center.rotation_web import RotationViews
 
 SESSIONS: dict[str, int] = {}
+DRESS_SKETCH = """
+            <svg aria-hidden="true" viewBox="0 0 200 220" stroke="currentColor" fill="none" stroke-width="1.6" stroke-linejoin="round">
+              <circle cx="100" cy="110" r="87" fill="#fff" opacity=".62" stroke="none"/>
+              <path d="M75 30Q100 64 125 30L162 51 145 83 130 75 123 105Q141 139 164 184Q100 206 36 184Q59 139 77 105L70 75 55 83 38 51Z"/>
+              <path d="M77 105H123M75 110H125M75 30Q63 55 70 75M125 30Q137 55 130 75M87 110L66 190M113 110L134 190"/>
+              <path stroke-dasharray="3 4" d="M100 47V195M40 177Q100 197 160 177M22 30H72M22 184H36M26 30V184"/>
+            </svg>
+"""
 MAX_PLANNING_IMAGE_BYTES = 20 * 1024 * 1024
 AUTOMATIC_SYNC_INTERVAL_SECONDS = 60
 AUTOMATIC_SYNC_TIMEOUT_SECONDS = 3
@@ -1662,11 +1670,46 @@ class PlanningApplication(RotationViews):
         return record_ids
 
     def render_login(self, error: str = "") -> str:
-        content = f"""
-        <main class='login'><div class='login-mark'>PC / MERCHANDISE PLANNING</div><h1>商品企划中心</h1><p class='muted'>面向新季品类结构与上新价格决策的商品部企划工作台。</p>
-        {self.alert(error, 'error') if error else ''}
-        <form method='post' action='/login'><label>账号<input name='username' autofocus required></label><label>密码<input name='password' type='password' required></label><button class='primary' type='submit'>进入企划中心</button></form>
-        </main>"""
+        content = """
+        <style>
+        body.login-body:has(.signin){background:linear-gradient(115deg,#f8f5ef,#edf4ef);padding:24px;grid-template-columns:minmax(0,1fr)}
+        .signin{display:grid;grid-template-columns:1fr 1fr;width:min(920px,100%);background:white;
+          border-radius:16px;overflow:hidden;box-shadow:0 16px 60px #284a3712;border:1px solid #dedfd5}
+        .signin .identity{background:#f4eee5;color:#634635;display:grid;justify-items:center;align-content:center;padding:44px 18px}
+        .signin .identity svg{width:238px;max-width:85%;color:#956e50;margin:16px 0}
+        .signin h1{margin:0;font-size:32px;letter-spacing:.09em;color:inherit}
+        .signin .identity small{font:12px Georgia,serif;letter-spacing:.18em}
+        .signin .identity p{margin:0;font-size:14px;letter-spacing:.16em}
+        .signin form{padding:clamp(32px,5vw,68px);display:grid;align-content:center;gap:22px;min-width:0}
+        .signin h2{margin:0 0 6px;font-size:26px;color:#203e35}
+        .signin label{display:grid;gap:8px;color:#344f43;font-size:14px;font-weight:600;min-width:0}
+        .signin input,.signin button{width:100%;min-width:0;height:46px;border-radius:7px;font-size:16px}
+        .signin input{padding:0 14px;border:1px solid #cbd8d0;background:#fcfdfc;font-weight:400}
+        .signin input:focus{outline:3px solid #e3eee8;border-color:#315447}
+        .signin button{margin-top:6px;font-weight:600;background:#315447;color:white}
+        .signin button:hover{background:#203e35}
+        .signin .alert{margin:0;overflow-wrap:anywhere}
+        @media(max-width:720px){
+          body.login-body:has(.signin){padding:16px}
+          .signin{grid-template-columns:100%;max-width:430px}
+          .signin .identity{position:relative;justify-items:start;padding:28px 22px}
+          .signin .identity svg{position:absolute;width:20%;right:3%;top:50%;transform:translateY(-50%);margin:0}
+          .signin .identity p{display:none}.signin h1{font-size:23px}
+          .signin .identity small{font-size:10px;letter-spacing:.09em}
+          .signin form{padding:28px 22px;gap:18px}.signin h2{font-size:21px}
+        }
+        </style>""" + f"""
+        <main class="signin"><div class="identity">
+          <h1>商品企划中心</h1><small>MERCHANDISE PLANNING</small>
+          {DRESS_SKETCH}<p>商品企划　·　上新审核</p>
+        </div>
+        <form method="post" action="/login">
+          <h2>账号登录</h2>
+          {self.alert(error, 'error') if error else ''}
+          <label>账号<input name="username" autocomplete="username" autocapitalize="none" autofocus required></label>
+          <label>密码<input name="password" type="password" autocomplete="current-password" required></label>
+          <button class="primary" type="submit">进入企划中心　→</button>
+        </form></main>"""
         return self.page("登录 - 商品企划中心", content, None)
 
     def render_dashboard(self, user: dict) -> str:
@@ -1704,12 +1747,7 @@ class PlanningApplication(RotationViews):
         <div class="overview"><h1>企划总览</h1>
         <section class="home-entries" aria-label="企划板块">
           <a href='/category-planning'>
-            <svg aria-hidden="true" viewBox="0 0 200 220" stroke="currentColor" fill="none" stroke-width="1.6" stroke-linejoin="round">
-              <circle cx="100" cy="110" r="87" fill="#fff" opacity=".62" stroke="none"/>
-              <path d="M75 30Q100 64 125 30L162 51 145 83 130 75 123 105Q141 139 164 184Q100 206 36 184Q59 139 77 105L70 75 55 83 38 51Z"/>
-              <path d="M77 105H123M75 110H125M75 30Q63 55 70 75M125 30Q137 55 130 75M87 110L66 190M113 110L134 190"/>
-              <path stroke-dasharray="3 4" d="M100 47V195M40 177Q100 197 160 177M22 30H72M22 184H36M26 30V184"/>
-            </svg>
+            """ + DRESS_SKETCH + """
             <small>01　MERCHANDISE PLANNING</small><h2>商品企划</h2>
             <p>查看品类计划，追踪每月上新进度。</p><span>进入商品企划</span>
           </a>

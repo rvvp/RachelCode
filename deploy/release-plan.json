@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "application": "planning",
-  "base_commit": "9b656cf4184ae44da214d3450c026f5972a9b9bc",
-  "repository_base_commit": "9b656cf4184ae44da214d3450c026f5972a9b9bc",
+  "base_commit": "d217226bbfd67036a16b45c7f01d143a2686f444",
+  "repository_base_commit": "d217226bbfd67036a16b45c7f01d143a2686f444",
   "database_migration": false,
   "reviewed_paths": [
     "deploy/release-plan.json",
-    "planning_center/merchandise_web.py"
+    "planning_center/web.py"
   ],
-  "reason": "Fit the seasonal plan selector to its text and align toolbar heights."
+  "reason": "Match sign-in layout to the planning dashboard and share its dress illustration."
 }
