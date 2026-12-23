@@ -1,13 +1,12 @@
 {
   "schema": 1,
   "application": "planning",
-  "base_commit": "280037cc7d8eb51cab14ff331ffc20394a6e7fa1",
-  "repository_base_commit": "280037cc7d8eb51cab14ff331ffc20394a6e7fa1",
+  "base_commit": "9b656cf4184ae44da214d3450c026f5972a9b9bc",
+  "repository_base_commit": "9b656cf4184ae44da214d3450c026f5972a9b9bc",
   "database_migration": false,
   "reviewed_paths": [
     "deploy/release-plan.json",
-    "planning_center/merchandise_web.py",
-    "planning_center/test_merchandise.py"
+    "planning_center/merchandise_web.py"
   ],
-  "reason": "Auto-apply execution tracking season and align export control."
+  "reason": "Fit the seasonal plan selector to its text and align toolbar heights."
 }
