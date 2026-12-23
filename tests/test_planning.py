@@ -5485,6 +5485,8 @@ class PlanningCenterTests(unittest.TestCase):
         category_html = category_planning["body"].decode("utf-8")
         self.assertTrue(category_planning["status"].startswith("200"))
         self.assertIn("年度店铺目标", category_html)
+        self.assertIn("merch-workspace", category_html)
+        self.assertNotIn("merch-workspace", dashboard_html)
         self.assertIn("品类企划和上新计划", category_html)
         self.assertIn("执行追踪", category_html)
         self.assertNotIn("新建季节企划", category_html)

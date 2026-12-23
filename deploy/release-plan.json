@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "application": "planning",
-  "base_commit": "9426d9585bfefad59bab92763aa861da828f7063",
-  "repository_base_commit": "9426d9585bfefad59bab92763aa861da828f7063",
+  "base_commit": "011eeaf9be0ca6473e3966aeb4635b8b636e8d26",
+  "repository_base_commit": "011eeaf9be0ca6473e3966aeb4635b8b636e8d26",
   "database_migration": false,
   "reviewed_paths": [
     "deploy/release-plan.json",
-    "planning_center/web.py",
+    "planning_center/merchandise_web.py",
     "tests/test_planning.py"
   ],
-  "reason": "Refresh planning dashboard layout with equal workspace entries and compact review counts."
+  "reason": "Apply warm planning palette only to merchandise workspace views."
 }

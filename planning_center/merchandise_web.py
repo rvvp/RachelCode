@@ -365,6 +365,60 @@ def _tracking_view(app, user, query, store):
       </tr><tr>{labels}</tr></thead><tbody>{body}</tbody>{footer}</table></div></section>"""
 
 
+WORKSPACE_THEME = """<style>
+.merch-workspace{
+  --deep:#684936;--accent:#99582f;--line:#e6dbcd;--muted:#75695f;
+  --linen:#f4eee5;--paper:#fcf9f5;--sand:#eadac8;--caramel:#865d40;
+}
+.merch-workspace .category-heading{background:var(--linen);border:1px solid var(--line);
+  padding:22px 26px;border-radius:12px;margin-bottom:14px}
+.merch-workspace .category-heading h1{color:var(--deep);font-size:32px;font-weight:600}
+.merch-workspace .merchandise-tabs a.active{background:#f7f1e9;border-radius:6px 6px 0 0}
+.merch-workspace .panel{border-radius:12px}
+.merch-workspace .panel-head{flex-wrap:wrap}
+.merch-workspace h2,.merch-workspace summary{color:var(--deep)}
+.merch-workspace :is(input,select,button,.button,.season-file):not(.primary):not(:disabled){border-color:#d9cbbb}
+.merch-workspace :focus-visible{outline:2px solid var(--caramel);outline-offset:2px}
+.merch-workspace .primary:hover{background:#523624;color:white}
+.merch-workspace .merchandise-actions{margin-left:auto;max-width:100%}
+.merch-workspace .table-wrap{border-radius:6px;border:1px solid var(--line)}
+.merch-workspace table :is(th,td){border-color:var(--line)}
+.merch-workspace tbody tr:hover td{background:#fbf5eb}
+.merch-workspace #budget-targets thead th{background:var(--deep);color:white}
+.merch-workspace #budget-actuals thead th{background:var(--sand);color:#523723}
+.merch-workspace .budget tbody .yoy{background:var(--paper);color:var(--deep)}
+.merch-workspace .budget tfoot tr td,.merch-workspace .season-grid tfoot tr>*{
+  background:var(--linen);color:var(--deep)}
+.merch-workspace .season-grid tbody tr>:first-child{background:var(--paper)}
+.merch-workspace .season-grid tbody tr>:nth-last-child(8n+1):nth-last-child(-n+17){
+  background:#f8f2e9;color:var(--deep)}
+.merch-workspace .season-grid thead tr:first-child th,
+.merch-workspace .progress-grid thead tr:first-child th{background:var(--linen);color:var(--deep)}
+.merch-workspace .season-grid thead tr:first-child th:nth-last-child(3),
+.merch-workspace .progress-grid thead tr:first-child th:nth-last-child(2),
+.merch-workspace .progress-grid thead tr:nth-child(2) th:nth-child(-n+5){background:var(--sand);color:#553927}
+.merch-workspace .season-grid thead tr:first-child th:nth-last-child(2),
+.merch-workspace .progress-grid thead tr:first-child th:last-child,
+.merch-workspace .progress-grid thead tr:nth-child(2) th:nth-child(n+6){background:#dcc1a6;color:#462e20}
+.merch-workspace .season-grid thead tr:nth-child(2) th,
+.merch-workspace .season-grid thead tr:first-child th:last-child{background:var(--deep);color:white}
+.merch-workspace .season-grid thead tr:nth-child(2) th:nth-last-child(n+17):nth-last-child(-n+24){background:var(--caramel)}
+.merch-workspace .season-grid thead tr:nth-child(2) th:nth-last-child(n+9):nth-last-child(-n+16){background:#755039}
+.merch-workspace .progress-grid tbody td:first-child{background:var(--paper)}
+.merch-workspace .progress-grid tbody td:nth-child(4){color:var(--deep);font-weight:700}
+.merch-workspace .progress-grid tfoot tr th{background:var(--linen);color:var(--deep);border-top-color:#bca58e}
+@media(max-width:760px){
+  .merch-workspace .category-heading,.merch-workspace .panel{padding:16px}
+  .merch-workspace .merchandise-tabs a{padding:10px 7px;font-size:13px}
+  .merch-workspace .merchandise-actions{width:100%;margin:0}
+  .merch-workspace .season-actions,.merch-workspace .season-import{min-width:0;flex-wrap:wrap}
+  .merch-workspace .budget .merchandise-actions,.merch-workspace .budget .inline-form{
+    flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:flex-start}
+  .merch-workspace .budget-file{min-width:0}
+}
+</style>"""
+
+
 def render_category_planning(app, user, query, store):
     view = query.get("view", "season")
     tabs = [("annual", "年度店铺目标"), ("season", "品类企划和上新计划"), ("tracking", "执行追踪")]
@@ -374,7 +428,7 @@ def render_category_planning(app, user, query, store):
     content = f"""{MERCHANDISE_CSS}<section class='page-heading category-heading'><div><div class='eyebrow'>MERCHANDISE PLANNING</div><h1>商品企划</h1><p>维护年度店铺目标和季节品类计划，并追踪上新审核的执行情况。</p></div></section>
       <nav class='merchandise-tabs'>{tab_nav}</nav>{notice}{panel}
       <p class='merchandise-data-note'>本板块使用独立数据文件保存计划。上新审核资料仅用于只读统计，不修改定价记录、审核状态或藏宝阁资料。</p>"""
-    return app.shell("商品企划", content, user, "category-planning")
+    return app.shell("商品企划", f'<div class="merch-workspace">{content}</div>{WORKSPACE_THEME}', user, "category-planning")
 
 
 def export_season_plan(app, start_response, user, query, store):
