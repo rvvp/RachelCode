@@ -17,6 +17,7 @@ TYPES = {
     "下装": (10, ((3, 10),), (2,)),
     "上装套装": (17, ((3, 10), (13, 17)), (2, 12)),
     "上下套装": (15, ((3, 10), (13, 15)), (2, 12)),
+    "三件套套装": (26, ((3, 10), (13, 20), (23, 25)), (2, 12, 22)),
     "连衣裙": (9, ((3, 9),), (2,)),
     "上装": (12, ((3, 12),), (2,)),
     "半裙": (8, ((3, 6),), (2,)),
@@ -90,7 +91,9 @@ def blocks(workbook):
         for row in range(1, sheet.max_row + 1):
             if sheet.cell(row, 1).value != "款号":
                 continue
-            if sheet.cell(row + 1, 11).value == "尺码":
+            if sheet.cell(row + 1, 21).value == "尺码":
+                kind = "三件套套装"
+            elif sheet.cell(row + 1, 11).value == "尺码":
                 second_headers = [sheet.cell(row + 1, col).value for col in range(13, 18)]
                 if all(value is not None and str(value).strip() for value in second_headers):
                     kind = "上装套装"

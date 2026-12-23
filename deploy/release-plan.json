@@ -1,19 +1,16 @@
 {
   "schema": 1,
   "application": "catalog",
-  "base_commit": "7eac5a757b09095c547b98b22cb4be50ca2b509d",
-  "repository_base_commit": "493388657932928787e08852e8bfd49bea4a2a95",
+  "base_commit": "b4a61dc815489c41ca2000012b90c1f2864394a8",
+  "repository_base_commit": "b4a61dc815489c41ca2000012b90c1f2864394a8",
   "database_migration": false,
   "reviewed_paths": [
     "catalog_backend/assets/size-chart-template.xlsx",
     "catalog_backend/document_library/README.md",
-    "catalog_backend/document_library/batch.py",
     "catalog_backend/document_library/charts.py",
-    "catalog_backend/document_library/classification.py",
-    "catalog_backend/document_library/routes.py",
     "catalog_backend/document_library/rules.py",
     "catalog_backend/document_library/test_library.py",
     "deploy/release-plan.json"
   ],
-  "reason": "Upgrade six size chart templates and confirm historical classification without rewriting original files."
+  "reason": "Add a three-piece suit size-chart layout while preserving existing module-three templates and workflows."
 }

@@ -43,21 +43,29 @@ def workbook():
 
 
 class WorkbookTests(unittest.TestCase):
-    def test_six_layouts_roundtrip(self):
+    def test_seven_layouts_roundtrip(self):
         book = charts.read(charts.TEMPLATE.read_bytes())
         for i, sheet in enumerate(book):
             sheet["B1"] = f"S{i}"
         book["套装模板"]["B12"] = "S5"
+        book["套装模板"]["B23"] = "S6"
+        book["套装模板"]["Y25"] = 75
         book["上装模板"]["L3"] = 38
         book["半裙"]["G3"] = "备注内容"
         book["裤子"]["J3"] = 0
         blocks = charts.blocks(book)
-        self.assertEqual({b[1] for b in blocks.values()}, set(charts.SHEETS) | {"上下套装", "上装套装"})
+        self.assertEqual({b[1] for b in blocks.values()},
+                         set(charts.SHEETS) | {"上下套装", "上装套装", "三件套套装"})
         result = charts.blocks(charts.read(charts.export([(b[0], b) for b in blocks.values()])))
         for key, cell, expected in (("s1", 12, 38), ("s3", 7, "备注内容"), ("s4", 10, 0)):
             _, kind, sheet, start = result[key]
             self.assertEqual(kind, blocks[key][1])
             self.assertEqual(sheet.cell(start + 2, cell).value, expected)
+        _, kind, sheet, start = result["s6"]
+        self.assertEqual(kind, "三件套套装")
+        self.assertEqual([sheet.cell(start, col).value for col in (2, 12, 22)], ["S6"] * 3)
+        self.assertEqual(sheet.cell(start + 2, 25).value, 75)
+        self.assertEqual(sheet.cell(start + 3, 25).value, "/")
         plain = charts.read(charts.TEMPLATE.read_bytes())
         plain["半裙"]["B1"] = "B001"
         self.assertEqual(list(charts.blocks(plain)), ["b001"])
@@ -203,7 +211,7 @@ class LibraryRouteTests(unittest.TestCase):
         self.assertEqual(headers["Content-Type"], "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
         self.assertTrue(headers["Content-Disposition"].startswith("attachment;"))
         self.assertEqual(hashlib.sha256(response["body"]).hexdigest(),
-                         "1c7f0933553a9691fe6b621457350a5bb029635bbd1a5babf3cd9720010b8ea0")
+                         "8efea546b17a091c8f8c15d2981acc0e8f4b08e4be947147542b16bca7c4de8e")
 
     def test_import_alias_export_and_password_scope(self):
         self.assertTrue(self.request("/document-library")["status"].startswith("302"))
