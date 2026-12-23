@@ -272,7 +272,8 @@ def table(data, actual, actions, editing=False):
         subtitle = "尚未提供上一年实收明细。" if actual else "请上传年度预算 Excel。"
     if not actual:
         subtitle = "同比按上年同月营业额计算，基数为零或缺失时显示 —。" + " ".join(f"{m}月基数为预估。" for m in data["estimates"])
-    return f"""<section class="panel budget"><div class="panel-head"><div>
+    anchor = "budget-actuals" if actual else "budget-targets"
+    return f"""<section id="{anchor}" class="panel budget"><div class="panel-head"><div>
       <h2>{year} 年{title}　{money(overall)} 元</h2><small>{esc(subtitle)}</small></div>{actions}</div>
       <div class="table-wrap"><table><thead><tr><th>销售平台</th><th>全年合计</th><th>平台占比</th>{headers}</tr></thead>
       <tbody>{details}</tbody><tfoot>{line("全部店铺",totals,[total(m) for m in zip(*previous)])}</tfoot></table></div></section>"""
@@ -305,9 +306,9 @@ def annual_view(app,user,query,store):
             if query["kind"] != kind:
                 return ""
             label = "上年实际营业额" if kind == "actuals" else "年度目标"
-            return f"""<form class="inline-form" method=post action="/category-planning/annual-save">
+            return f"""<form class="inline-form" method=post action="/category-planning/annual-save#budget-{kind}">
               <input type=hidden name=token value="{esc(query['token'])}"><strong>预览 · 仅替换{label}，原版留存</strong>
-              <a class=button href="/category-planning?view=annual&year={year}">取消</a><button class=primary>确认导入</button></form>"""
+              <a class=button href="/category-planning?view=annual&year={year}#budget-{kind}">取消</a><button class=primary>确认导入</button></form>"""
         actions = '<div class="merchandise-actions">'
         if kind == "targets":
             choices = sorted(set(years + [year, date.today().year, date.today().year+1, min(2099,year+1)]),reverse=True)
@@ -320,7 +321,7 @@ def annual_view(app,user,query,store):
         else:
             actions += '<button class="button" type="button" disabled title="请先导入并确认保存本表数据">导出Excel</button>'
         if user["role"]=="admin":
-            actions += f"""<form class="inline-form" method=post enctype="multipart/form-data" action="/category-planning/annual-preview">
+            actions += f"""<form class="inline-form" method=post enctype="multipart/form-data" action="/category-planning/annual-preview#budget-{kind}">
               <input type=hidden name=kind value="{kind}"><input type=hidden name=year value="{year}">
               <label class="button budget-file"><input type=file name=workbook accept=".xlsx" required
               onchange="this.nextElementSibling.textContent=this.files[0]?.name||'选择文件'"><span>选择文件</span></label>
@@ -330,7 +331,7 @@ def annual_view(app,user,query,store):
             else:
                 actions += '<button class="button" type="button" disabled title="请先导入并确认保存本表数据">修改</button>'
         return actions + "</div>"
-    return """<style>.budget+.budget{margin-top:20px}.budget small{color:var(--muted)}
+    return """<style>.budget{scroll-margin-top:80px}.budget+.budget{margin-top:20px}.budget small{color:var(--muted)}
     .budget tbody .yoy{background:#f1f7f4;color:#315447}
     .budget button.button:disabled{background:#eff1f0;color:#727b76;border-color:#dce1de;cursor:not-allowed;opacity:1}
     .budget table{min-width:max-content;font-variant-numeric:tabular-nums}

@@ -90,6 +90,14 @@ class PlanTests(unittest.TestCase):
         def page(role="admin"):
             return annual_view(None, {"role":role}, {"year":"2027"}, self.db)
         empty = page()
+        for kind in ("targets","actuals"):
+            anchor = "budget-" + kind
+            self.assertIn(f'id="{anchor}"',empty)
+            self.assertIn("annual-preview#" + anchor,empty)
+            preview = annual_view(None, {"role":"admin"}, dict(kind=kind,token="test",
+                pending=dict(year=2027,targets={},actuals={},estimates=[])),self.db)
+            self.assertIn("annual-save#" + anchor,preview)
+            self.assertIn("year=2027#" + anchor,preview)
         self.assertEqual(empty.count(" disabled "),4)
         self.assertEqual(empty.count(">修改</button>"),2)
         self.assertEqual(empty.count(">导出Excel</button>"),2)
