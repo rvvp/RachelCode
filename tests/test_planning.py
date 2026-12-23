@@ -5474,6 +5474,11 @@ class PlanningCenterTests(unittest.TestCase):
         dashboard = self.wsgi_request(app, "/dashboard", cookie=cookie)
         dashboard_html = dashboard["body"].decode("utf-8")
         self.assertIn("进入商品企划", dashboard_html)
+        self.assertIn("进入上新审核", dashboard_html)
+        self.assertIn("/workbench?status=confirmed", dashboard_html)
+        self.assertIn("/workbench?status=published", dashboard_html)
+        for obsolete in ("当前可用", "今天从这里开始", "成本以藏宝阁为准"):
+            self.assertNotIn(obsolete, dashboard_html)
         self.assertIn("/category-planning", dashboard_html)
 
         category_planning = self.wsgi_request(app, "/category-planning", cookie=cookie)

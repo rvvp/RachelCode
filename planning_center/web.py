@@ -1677,20 +1677,63 @@ class PlanningApplication(RotationViews):
         pending = counts["pending"]
         confirmed = counts["confirmed"]
         published = counts["published"]
-        catalog_sync_action = (
-            "<form class='catalog-sync-form' method='post' action='/sync'><button class='primary' type='submit'>立即同步藏宝阁</button><small class='sync-condition-note'>同步条件：A/B协作中、正常有效、已有图片和有效含税成本，并具备年份季节、款号、款色、商品名称、供应商；二次企划须由商品部明确发起</small></form>"
-            if user.get("role") == "planner"
-            else "<small class='review-note'>同步与回传由商品部初审人员执行</small>"
-        )
-        content = f"""
-        <section class='hero'><div><div class='eyebrow'>MERCHANDISE PLANNING</div><h1>商品企划中心</h1><p>围绕新季商品结构与上新价格，沉淀商品部从品类计划到定价确认的企划工作。</p></div><div class='hero-note'><span>当前操作人</span><strong>{html.escape(user.get('display_name',''))}</strong><small>{'管理员' if user.get('role') == 'admin' else '商品部企划员'}</small></div></section>
-        <section class='module-grid' aria-label='企划板块'>
-          <article class='module-entry module-entry-planned'><div class='module-entry-top'><span class='module-index'>01</span><span class='phase-tag'>企划工作台</span></div><div><div class='eyebrow'>MERCHANDISE PLANNING</div><h2>商品企划</h2><p>年度店铺目标、季节品类计划与上新执行追踪。</p></div><a class='button' href='/category-planning'>进入商品企划</a></article>
-          <article class='module-entry'><div class='module-entry-top'><span class='module-index'>02</span><span class='phase-tag phase-tag-live'>当前可用</span></div><div><div class='eyebrow'>NEW ARRIVAL REVIEW</div><h2>上新审核</h2><p>同步藏宝阁新款，完成价格计算、确认、统计与回传。</p></div><a class='button primary' href='/workbench'>进入工作台</a></article>
+        content = """
+        <style>
+        .app-shell:has(.overview) header nav{min-width:0;max-width:100%;overflow-x:auto;justify-content:flex-start}
+        .app-shell:has(.overview) header nav a{flex:none;white-space:nowrap}
+        .overview{color:#203e35;padding:12px 0}
+        .overview h1,.overview h2,.overview p{margin:0}
+        .overview h1{font-size:32px;letter-spacing:.06em;margin-bottom:24px}
+        .home-entries,.home-counts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px}
+        .home-entries>a{position:relative;isolation:isolate;overflow:hidden;padding:clamp(24px,3vw,52px);background:#f4eee5;color:#634635;border:1px solid #e6dbcd;border-radius:12px;display:flex;flex-direction:column;align-items:start}
+        .home-entries>a+a{background:#e3eee8;color:#254e40;border-color:#d1e2d9}
+        .home-entries svg{position:absolute;width:34%;height:84%;right:2%;top:8%;z-index:-1;opacity:.52}
+        .home-entries small{font-size:11px;letter-spacing:.15em;font-weight:700;color:inherit}
+        .home-entries h2{font-size:clamp(26px,2vw,36px);margin:20px 0 10px;color:inherit}
+        .home-entries p{line-height:1.8;max-width:68%;font-size:15px;margin-bottom:32px}
+        .home-entries span{margin-top:auto;background:#315447;color:white;padding:11px 18px;border-radius:6px;font-weight:600}
+        .home-entries span:after,.home-counts span:after{content:"→";margin-left:20px}
+        .home-entries>a:hover span{background:#183a2d}
+        .home-caption{display:flex;align-items:center;justify-content:space-between;margin:38px 0 16px}
+        .home-caption h2{font-size:21px}.home-caption a{color:#315447;font-weight:600}
+        .home-counts{grid-template-columns:repeat(3,minmax(0,1fr));background:white;border:1px solid #dae3db;border-radius:12px;padding:24px 0;gap:0}
+        .home-counts a{padding:0 32px;color:inherit}.home-counts a+a{border-left:1px solid #dae3db}
+        .home-counts span{display:flex;justify-content:space-between;font-weight:600}
+        .home-counts strong{display:block;font-size:34px;margin-top:10px;font-variant-numeric:tabular-nums}
+        .home-counts a:hover,.home-caption a:hover{color:#a44a23}
+        @media(max-width:900px){.home-entries{grid-template-columns:1fr;gap:14px}.home-entries p{margin-bottom:18px}}
+        @media(max-width:640px){.home-counts a{padding:0 4px;text-align:center}.home-counts span{display:block;font-size:13px}.home-counts span:after{content:none}.home-counts strong{font-size:24px}.home-entries small{letter-spacing:.05em}.home-caption h2{font-size:18px}}
+        </style>
+        <div class="overview"><h1>企划总览</h1>
+        <section class="home-entries" aria-label="企划板块">
+          <a href='/category-planning'>
+            <svg aria-hidden="true" viewBox="0 0 200 220" stroke="currentColor" fill="none" stroke-width="1.6" stroke-linejoin="round">
+              <circle cx="100" cy="110" r="87" fill="#fff" opacity=".62" stroke="none"/>
+              <path d="M75 30Q100 64 125 30L162 51 145 83 130 75 123 105Q141 139 164 184Q100 206 36 184Q59 139 77 105L70 75 55 83 38 51Z"/>
+              <path d="M77 105H123M75 110H125M75 30Q63 55 70 75M125 30Q137 55 130 75M87 110L66 190M113 110L134 190"/>
+              <path stroke-dasharray="3 4" d="M100 47V195M40 177Q100 197 160 177M22 30H72M22 184H36M26 30V184"/>
+            </svg>
+            <small>01　MERCHANDISE PLANNING</small><h2>商品企划</h2>
+            <p>制定店铺目标与品类计划，追踪每月上新进度。</p><span>进入商品企划</span>
+          </a>
+          <a href='/workbench'>
+            <svg aria-hidden="true" viewBox="0 0 200 220" stroke="currentColor" fill="none" stroke-width="1.6" stroke-linejoin="round">
+              <circle cx="100" cy="110" r="87" fill="#fff" opacity=".62" stroke="none"/>
+              <path d="M85 52a15 15 0 1 1 22 13q-7 4-7 14L16 124q-10 9 3 9h162q13 0 3-9L100 79"/>
+              <path d="M100 79Q142 65 134 122"/>
+              <g transform="rotate(18 133 120)"><path fill="#e3eee8" d="M108 127l16-17h18l16 17v65h-50Z"/><circle cx="133" cy="121" r="3"/><path d="M121 139l12 16 12-16M121 155h24m-24 8h24m-12-8v20"/></g>
+            </svg>
+            <small>02　NEW ARRIVAL REVIEW</small><h2>上新审核</h2>
+            <p>同步藏宝阁新款，确认品类、渠道和上新价，复核后回传。</p><span>进入上新审核</span>
+          </a>
         </section>
-        <div class='section-label'><div><div class='eyebrow'>PRICING OVERVIEW</div><h2>上新定价概况</h2></div><a href='/stats'>查看价格带统计</a></div>
-        <section class='metrics'><a href='/workbench'><span>待定价商品</span><strong>{pending}</strong><small>来源：藏宝阁 A/B 协作资料</small></a><a href='/workbench?status=confirmed'><span>待回传定价</span><strong>{confirmed}</strong><small>复核通过，等待回传</small></a><a href='/workbench?status=published'><span>已发布</span><strong>{published}</strong><small>已写回藏宝阁</small></a></section>
-        <section class='split'><div class='panel'><div class='panel-head'><div><div class='eyebrow'>QUICK START</div><h2>今天从这里开始</h2></div></div><div class='quick-grid'><a href='/workbench'><b>01</b><span>打开上新审核工作台</span><small>同步新款、确认品类、生成测算上新价</small></a><a href='/rules'><b>02</b><span>检查规则</span><small>品类、渠道、倍率与供应商系数</small></a><a href='/stats'><b>03</b><span>查看价格带分布</span><small>用当前定价结果校验结构</small></a></div></div><div class='panel notice-panel'><div class='eyebrow'>DATA BOUNDARY</div><h2>成本以藏宝阁为准</h2><p>商品企划中心不录入或估算采购成本。所有成本来自藏宝阁跟单部提交的含税价，回传时会核对资料版本，避免旧成本覆盖新资料。</p>{catalog_sync_action}</div></section>
+        """ + f"""
+        <div class="home-caption"><h2>上新审核概况</h2><a href='/stats'>查看价格带统计 →</a></div>
+        <section class="home-counts" aria-label="上新审核概况">
+          <a href='/workbench'><span>待定价商品</span><strong>{pending:,}</strong></a>
+          <a href='/workbench?status=confirmed'><span>待回传</span><strong>{confirmed:,}</strong></a>
+          <a href='/workbench?status=published'><span>已回传</span><strong>{published:,}</strong></a>
+        </section></div>
         """
         return self.shell("企划总览", content, user, "dashboard")
 

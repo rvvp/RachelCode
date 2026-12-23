@@ -1,21 +1,13 @@
 {
   "schema": 1,
   "application": "planning",
-  "base_commit": "493388657932928787e08852e8bfd49bea4a2a95",
-  "repository_base_commit": "1b3d1f1a870254c226211cc238120f76acfc14fc",
+  "base_commit": "9426d9585bfefad59bab92763aa861da828f7063",
+  "repository_base_commit": "9426d9585bfefad59bab92763aa861da828f7063",
   "database_migration": false,
   "reviewed_paths": [
     "deploy/release-plan.json",
-    "planning_center/annual_budget.py",
-    "planning_center/test_merchandise.py",
-    "catalog_backend/assets/size-chart-template.xlsx",
-    "catalog_backend/document_library/README.md",
-    "catalog_backend/document_library/batch.py",
-    "catalog_backend/document_library/charts.py",
-    "catalog_backend/document_library/classification.py",
-    "catalog_backend/document_library/routes.py",
-    "catalog_backend/document_library/rules.py",
-    "catalog_backend/document_library/test_library.py"
+    "planning_center/web.py",
+    "tests/test_planning.py"
   ],
-  "reason": "Return to the imported annual section. Bundled catalog document library and size chart assets are not used by planning."
+  "reason": "Refresh planning dashboard layout with equal workspace entries and compact review counts."
 }
