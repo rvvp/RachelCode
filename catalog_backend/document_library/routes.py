@@ -676,7 +676,7 @@ def listing(conn, kind, href, where, params, query, selected, writer, csrf, show
     </section>
     <section id="library-list" class="panel" style="margin-top:16px">
       <h2>{LABELS[kind]}列表</h2>
-      {classification.controls(href, csrf) if kind == "size" and writer else ""}
+      {classification.controls(conn, href, csrf) if kind == "size" and writer else ""}
       <p class="library-list-summary">共 {count} 条 · 第 {current} / {pages} 页</p>
       {f'<p>未匹配款号：{ESC(missing)}</p>' if missing else ""}
       {hints}

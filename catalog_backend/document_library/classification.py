@@ -22,6 +22,7 @@ CATEGORIES = {
     "半裙": "半裙 半身裙 短裙",
 }
 LOOKUP = {name: kind for kind, group in CATEGORIES.items() for name in group.split()}
+PENDING_FILTER = "kind='size' AND active=1 AND chart_type IN (?,?)"
 
 
 def sign(secret, value):
@@ -37,7 +38,7 @@ def pending(conn, path, secret):
                 categories[code.strip().upper()].add(value.strip())
     for row in conn.execute(
         "SELECT r.*, (SELECT MAX(id) FROM audit WHERE record_id=r.id) AS version FROM records r "
-        "WHERE kind='size' AND active=1 AND chart_type IN (?,?) ORDER BY r.id", charts.LEGACY
+        f"WHERE {PENDING_FILTER} ORDER BY r.id", charts.LEGACY
     ):
         key = row["id"]
         codes = aliases.codes_for(conn, key)
@@ -132,8 +133,11 @@ def review(conn, path, secret, items, href, csrf, actor=None):
     <button>确认转换 {len(items)} 份</button></form></section>"""
 
 
-def controls(href, csrf):
-    return f"""<details><summary>历史尺寸表分类确认</summary>
+def controls(conn, href, csrf):
+    count = conn.execute(f"SELECT COUNT(*) FROM records WHERE {PENDING_FILTER}", charts.LEGACY).fetchone()[0]
+    if not count:
+        return ""
+    return f"""<details><summary>历史尺寸表分类确认（待确认 {count} 份）</summary>
     <p>下载未分类清单，只填写“人工修正”列。留空采用系统建议，待确认或暂缓的行跳过。
     每次最多 200 份；请删除本次不处理的行，筛选隐藏的行仍会参与。先预览再确认，套装无需处理。</p>
     <a class="pill" href="{href}&amp;action=classification-sheet">下载分类清单</a>

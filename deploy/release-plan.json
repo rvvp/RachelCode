@@ -1,13 +1,15 @@
 {
   "schema": 1,
   "application": "catalog",
-  "base_commit": "17e848c9374c28bc132323d1dee9460bc6b19c35",
-  "repository_base_commit": "17e848c9374c28bc132323d1dee9460bc6b19c35",
+  "base_commit": "af6868b286f82d7d93b48da4c592aa7bd831e0dc",
+  "repository_base_commit": "af6868b286f82d7d93b48da4c592aa7bd831e0dc",
   "database_migration": false,
   "reviewed_paths": [
-    "catalog_backend/assets/size-chart-template.xlsx",
+    "catalog_backend/document_library/classification.py",
+    "catalog_backend/document_library/routes.py",
+    "catalog_backend/document_library/rules.py",
     "catalog_backend/document_library/test_library.py",
     "deploy/release-plan.json"
   ],
-  "reason": "Update the downloadable size chart workbook and verify consistent measurement notices across seven layouts."
+  "reason": "Show historical classification controls only when size charts await confirmation."
 }

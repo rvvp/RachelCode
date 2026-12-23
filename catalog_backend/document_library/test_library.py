@@ -161,6 +161,9 @@ class LibraryRouteTests(unittest.TestCase):
 
     def test_classification_preview_confirm_and_stale(self):
         from catalog_backend import db
+        home = "/document-library?kind=size"
+        label = "历史尺寸表分类确认"
+        self.assertNotIn(label, self.request(home, cookie=self.a)["body"].decode())
         with closing(sqlite3.connect(self.fixture.db_path)) as conn, conn:
             conn.row_factory = sqlite3.Row
             actor = conn.execute("SELECT id FROM users WHERE username='a_editor'").fetchone()[0]
@@ -173,6 +176,8 @@ class LibraryRouteTests(unittest.TestCase):
         original = io.BytesIO()
         book.save(original)
         self.upload("size", "legacy.xlsx", original.getvalue())
+        self.assertIn(label + "（待确认 2 份）", self.request(home, cookie=self.a)["body"].decode())
+        self.assertNotIn(label, self.request(home, cookie=self.b)["body"].decode())
         path = "/document-library?kind=size&action="
         download = path + "classification-sheet"
         self.assertTrue(self.request(download, cookie=self.b)["status"].startswith("403"))
@@ -195,12 +200,16 @@ class LibraryRouteTests(unittest.TestCase):
             return self.request(path + "classify", method="POST", cookie=self.a, body=urlencode(form).encode())
         self.assertEqual(charts.read(self.request(download, cookie=self.a)["body"]).active.max_row, 3)
         self.assertTrue(confirm()["status"].startswith("302"))
+        self.assertNotIn(label, self.request(home, cookie=self.a)["body"].decode())
         self.assertTrue(confirm()["status"].startswith("400"))
         self.assertEqual(self.request(path+"original&id=1", cookie=self.a)["body"], original.getvalue())
         dress = charts.read(self.request(path+"export&id=1", cookie=self.b)["body"]).active
         self.assertEqual((dress["G2"].value, dress["G3"].value), ("裙长(cm)", 89.5))
         pants = charts.read(self.request(path+"export&id=2", cookie=self.b)["body"]).active
         self.assertEqual((pants["C3"].value, pants["E3"].value), (64, "/"))
+        extra = charts.export([("LATE01", charts.blocks(book)["test0"])])
+        self.upload("size", "late.xlsx", extra)
+        self.assertIn(label + "（待确认 1 份）", self.request(home, cookie=self.a)["body"].decode())
 
     def test_size_template_download(self):
         path = "/document-library?kind=size&action=size-template"
