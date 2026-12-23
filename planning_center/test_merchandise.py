@@ -101,7 +101,8 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(empty.count(" disabled "),4)
         self.assertEqual(empty.count(">修改</button>"),2)
         self.assertEqual(empty.count(">导出Excel</button>"),2)
-        self.assertNotIn(">修改<",page("planner"))
+        with self.assertRaises(PermissionError):
+            page("planner")
         data = dict(year=2027,targets={"A":["100"]*12},actuals={},estimates=[])
         with service.get_connection(self.db) as db:
             db.execute("INSERT INTO annual_versions(year,payload,actor,created_at) VALUES(2027,?,?,?)",
@@ -209,6 +210,11 @@ class PlanTests(unittest.TestCase):
         self.assertIn("1201以上",page)
         self.assertIn("<small class='band-share'> / 33%</small>", page)
         self.assertIn("<small class='band-share'> / 67%</small>", page)
+        report = excel.build_tracking(service.category_progress(self.db, self.season, audit))
+        sheet = load_workbook(io.BytesIO(report)).active
+        self.assertAlmostEqual(sheet["N3"].value, 1/3)
+        self.assertAlmostEqual(sheet["R3"].value, 2/3)
+        self.assertFalse(sheet.protection.sheet)
         self.assertIn("上新价格带比例为各价格带款色数占本品类上新价格带款色总数", page)
         self.assertIn("完成进度(款色数)", page)
         self.assertIn("二级品类", page)

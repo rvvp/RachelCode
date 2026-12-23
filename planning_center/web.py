@@ -1711,7 +1711,7 @@ class PlanningApplication(RotationViews):
               <path stroke-dasharray="3 4" d="M100 47V195M40 177Q100 197 160 177M22 30H72M22 184H36M26 30V184"/>
             </svg>
             <small>01　MERCHANDISE PLANNING</small><h2>商品企划</h2>
-            <p>制定店铺目标与品类计划，追踪每月上新进度。</p><span>进入商品企划</span>
+            <p>查看品类计划，追踪每月上新进度。</p><span>进入商品企划</span>
           </a>
           <a href='/workbench'>
             <svg aria-hidden="true" viewBox="0 0 200 220" stroke="currentColor" fill="none" stroke-width="1.6" stroke-linejoin="round">

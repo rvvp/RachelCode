@@ -280,6 +280,8 @@ def table(data, actual, actions, editing=False):
 
 
 def annual_view(app,user,query,store):
+    if user.get("role") != "admin":
+        raise PermissionError("仅企划管理员可查看年度店铺目标。")
     from datetime import date
     pending = query.get("pending")
     with service.get_connection(store) as db:

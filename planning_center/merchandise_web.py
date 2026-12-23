@@ -39,12 +39,22 @@ def notice_redirect(app, start_response, view, message, **params):
 
 
 def handle_merchandise_request(app, environ, start_response, user, query, path, method):
+    if (method != "GET" or path.startswith("/category-planning/annual-")
+            or query.get("view") == "annual" or query.get("edit")
+            or query.get("template") or query.get("revision")):
+        require_manager(user)
     store = merchandise_db_path(app)
     service.ensure_schema(store)
     if method == "GET" and path == "/category-planning":
         return app.html_response(start_response, render_category_planning(app, user, query, store))
     if method == "GET" and path == "/category-planning/export.xlsx":
         return export_season_plan(app, start_response, user, query, store)
+    if method == "GET" and path == "/category-planning/tracking.xlsx":
+        season = query.get("season", "")
+        result = service.category_progress(store, season, app.db_path)
+        if not result or not result["progress"]:
+            raise ValueError("请选择已有品类计划的季节。")
+        return _download(start_response, excel.build_tracking(result), season + "执行追踪.xlsx")
     if method == "GET" and path in ("/category-planning/annual-template.xlsx", "/category-planning/annual-export.xlsx"):
         kind = query.get("kind")
         year = annual_budget.validate_scope(kind, query.get("year"))
@@ -191,6 +201,8 @@ def _season_view(app, user, query, store):
       <button class="primary">建立企划</button></form></dialog>""" if manager else ""
     plan = service.get_season_plan(store,season)
     if not plan:
+        if not manager:
+            return "<section class='panel'><h2>品类企划和上新计划</h2><p>暂无可查看的季节企划。</p></section>"
         link = "/category-planning/export.xlsx?season="+quote(season)
         actions = f"""<div class="season-actions"><div class="season-action-row">
           <form method=get action="/category-planning" class="season-picker"><select name=season aria-label="年份季节">
@@ -220,8 +232,9 @@ def _season_view(app, user, query, store):
     create_option = "<option value='__new__'>＋新建季节</option>" if manager and not editing else ""
     actions = f"""<div class="season-actions">
       <div class="season-action-row">
-        <form method=get action="/category-planning" class="season-picker"><select name=season aria-label="年份季节">{_selected([p['season_year'] for p in plans],season)}{create_option}</select></form>
-        <a class=button href="{link}&amp;template=1">下载模板</a>"""
+        <form method=get action="/category-planning" class="season-picker"><select name=season aria-label="年份季节">{_selected([p['season_year'] for p in plans],season)}{create_option}</select></form>"""
+    if manager:
+        actions += f'<a class=button href="{link}&amp;template=1">下载模板</a>'
     actions += create if manager and not editing else ""
     layout = plan.get("layout")
     if manager and not editing:
@@ -237,6 +250,8 @@ def _season_view(app, user, query, store):
             actions += f'<a class=button href="/category-planning?season={quote(season)}&amp;edit=1">修改</a>'
     actions += "</div></div>"
     history = "".join(f"""<a href="{link}&amp;revision={r['id']}">下载 #{r['id']}　{_esc(r['created_at'])}　{_esc(r['actor'])}</a><br>""" for r in plan["history"])
+    if not manager:
+        history = ""
     if history:
         history = f"<details><summary>历史版本（{len(plan['history'])}）</summary>{history}</details>"
     groups = "".join(f'<th colspan=8>{name}</th>' for name in excel.GROUPS)
@@ -330,6 +345,7 @@ def _tracking_view(app, user, query, store):
     rows = []
     footer = ""
     if result and result["progress"]:
+        picker = f"""<div class="merchandise-actions">{picker}<a class="button" href="/category-planning/tracking.xlsx?season={quote(season)}">导出Excel</a></div>"""
         completed = planned = 0
         for item in result["progress"]:
             target = item["planned_colors_tmall"] + item["planned_colors_vip"]
@@ -429,11 +445,15 @@ WORKSPACE_THEME = """<style>
 
 def render_category_planning(app, user, query, store):
     view = query.get("view", "season")
-    tabs = [("annual", "年度店铺目标"), ("season", "品类企划和上新计划"), ("tracking", "执行追踪")]
+    tabs = [("season", "品类企划和上新计划"), ("tracking", "执行追踪")]
+    description = "查看品类企划和上新计划，追踪上新审核的执行情况。"
+    if user.get("role") == "admin":
+        tabs.insert(0, ("annual", "年度店铺目标"))
+        description = "维护年度店铺目标和季节品类计划，并追踪上新审核的执行情况。"
     tab_nav = "".join(f"<a class='{'active' if key == view else ''}' href='/category-planning?view={key}'>{label}</a>" for key, label in tabs)
     notice = app.alert(query.get("notice", ""), "success") if query.get("notice") else ""
     panel = annual_budget.annual_view(app, user, query, store) if view == "annual" else _tracking_view(app, user, query, store) if view == "tracking" else _season_view(app, user, query, store)
-    content = f"""{MERCHANDISE_CSS}<section class='page-heading category-heading'><div><div class='eyebrow'>MERCHANDISE PLANNING</div><h1>商品企划</h1><p>维护年度店铺目标和季节品类计划，并追踪上新审核的执行情况。</p></div></section>
+    content = f"""{MERCHANDISE_CSS}<section class='page-heading category-heading'><div><div class='eyebrow'>MERCHANDISE PLANNING</div><h1>商品企划</h1><p>{description}</p></div></section>
       <nav class='merchandise-tabs'>{tab_nav}</nav>{notice}{panel}
       <p class='merchandise-data-note'>本板块使用独立数据文件保存计划。上新审核资料仅用于只读统计，不修改定价记录、审核状态或藏宝阁资料。</p>"""
     return app.shell("商品企划", f'<div class="merch-workspace">{content}</div>{WORKSPACE_THEME}', user, "category-planning")
@@ -453,6 +473,10 @@ def export_season_plan(app, start_response, user, query, store):
     body = excel.build_excel(season,items,plan.get("layout"))
     suffix = "模板" if template else "版本"
     filename = f"{season}商品企划-{suffix}" + ("" if template else f"-{query.get('revision') or plan['revision']}") + ".xlsx"
+    return _download(start_response, body, filename)
+
+
+def _download(start_response, body, filename):
     start_response("200 OK", [
         ("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
         ("Content-Disposition", "attachment; filename=merchandise-plan.xlsx; filename*=UTF-8''" + quote(filename, safe="")),

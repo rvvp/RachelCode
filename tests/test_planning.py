@@ -5484,7 +5484,8 @@ class PlanningCenterTests(unittest.TestCase):
         category_planning = self.wsgi_request(app, "/category-planning", cookie=cookie)
         category_html = category_planning["body"].decode("utf-8")
         self.assertTrue(category_planning["status"].startswith("200"))
-        self.assertIn("年度店铺目标", category_html)
+        self.assertNotIn("年度店铺目标", category_html)
+        self.assertNotIn("新建季节", category_html)
         self.assertIn("merch-workspace", category_html)
         self.assertNotIn("merch-workspace", dashboard_html)
         self.assertNotIn("href='/stats'", dashboard_html)
@@ -5534,6 +5535,37 @@ class PlanningCenterTests(unittest.TestCase):
         unauthenticated = self.wsgi_request(app, "/system-rules")
         self.assertTrue(unauthenticated["status"].startswith("302"))
         self.assertEqual(dict(unauthenticated["headers"])["Location"], "/login")
+
+    def test_merchandise_access_by_role(self):
+        from planning_center import merchandise as plans
+        from planning_center.merchandise_web import merchandise_db_path
+        app = PlanningApplication(self.planning_db_path, "http://catalog.test")
+        admin = self.login_cookie(app, "planning_admin")
+        reader = self.login_cookie(app, "planner")
+        root = "/category-planning"
+        annual = self.wsgi_request(app, root + "?view=annual", cookie=admin)
+        self.assertIn("年度店铺目标", annual["body"].decode())
+        for path in ("?view=annual", "?edit=1", "/annual-template.xlsx", "/annual-export.xlsx",
+                     "/export.xlsx?template=1", "/export.xlsx?revision=1"):
+            with self.subTest(path=path):
+                self.assertEqual(self.wsgi_request(app, root + path, cookie=reader)["status"], "403 Forbidden")
+        for action in ("annual-preview", "annual-save", "annual-edit", "season", "preview", "layout", "save"):
+            response = self.wsgi_request(app, root + "/" + action, method="POST", cookie=reader)
+            self.assertEqual(response["status"], "403 Forbidden", action)
+        store = merchandise_db_path(app)
+        plans.create_season_plan(store, "2027春夏", "test")
+        plans.save_revision(store, "2027春夏", 0, "test", items=[dict(
+            primary_category="连衣裙", category_name="女式连衣裙", planned_styles=None,
+            planned_colors_tmall=6, planned_colors_vip=4, supply_band_tmall="", supply_band_vip="",
+            monthly_values={"6":{"天猫":6,"唯品":4}})])
+        for view, name in (("season", "export"), ("tracking", "tracking")):
+            page = self.wsgi_request(app, root + "?view=" + view, cookie=reader)["body"].decode()
+            self.assertIn("导出Excel", page)
+            for label in ("年度店铺目标", "下载模板", "新建季节", "字段设置", ">修改<", ">导入<"):
+                self.assertNotIn(label, page)
+            for account in (reader, admin):
+                response = self.wsgi_request(app, root + "/" + name + ".xlsx?season=2027春夏", cookie=account)
+                self.assertTrue(response["body"].startswith(b"PK"), response["status"])
 
     def test_stats_page_redirects_to_execution_tracking(self):
         app = PlanningApplication(self.planning_db_path, "http://catalog.test")
