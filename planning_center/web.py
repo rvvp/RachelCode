@@ -2862,11 +2862,13 @@ class PlanningApplication(RotationViews):
                 if part.strip()
             )
         requested_categories = list(dict.fromkeys(requested_categories))
-        # Statistics only include confirmed/published records. Use the newest
+        # Include records from review submission onward. Use the newest
         # season represented by that dataset on first entry, while retaining
         # an explicit empty value as the user's intentional "all seasons"
         # selection.
-        seasons = db.list_pricing_statistic_seasons(self.db_path)
+        from planning_center.merchandise import execution_rows, launch_comparison
+        rows = execution_rows(self.db_path)
+        seasons = sorted({row["season_year"] for row in rows if row["season_year"]}, reverse=True)
         season = seasons[0] if requested_season is None and seasons else str(requested_season or "").strip()
         category_options = [
             str(item["name"])
@@ -2896,26 +2898,19 @@ class PlanningApplication(RotationViews):
                 f"<div class='band-row'><div class='band-label'><span>{html.escape(item['label'])}</span><strong>{item['count']} 款色 · {item['share']:.1f}%</strong></div><div class='bar'><i style='width:{min(100, item['share'])}%'></i></div></div>"
                 for item in stats
             )
-            card_body = bars or '<p class="empty">暂无已确认款色。</p>'
+            card_body = bars or '<p class="empty">暂无符合条件的款色。</p>'
             return (
                 f"<section class='panel stats-band-card'><div class='panel-head'><div><div class='eyebrow'>CURRENT MIX</div><h2>{html.escape(title)}</h2></div><span class='count'>合计 {total} 款色</span></div>"
                 f"{card_body}</section>"
             )
 
-        if selected_categories:
-            stats_by_category = db.pricing_stats_many(
-                self.db_path,
-                season,
-                selected_categories,
-            )
-            band_cards = "".join(
-                band_card(category, stats_by_category[category])
-                for category in selected_categories
-            )
-        else:
-            band_cards = band_card("价格带分布", db.pricing_stats(self.db_path, season, ""))
+        stats_by_category = launch_comparison(rows, season, selected_categories)
+        band_cards = "".join(
+            band_card(category or "价格带分布", stats)
+            for category, stats in stats_by_category.items()
+        )
         content = f"""
-        <section class='page-heading'><div><div class='eyebrow'>PRICE ARCHITECTURE</div><h1>复核通过价格带对比</h1><p>仅统计复核通过待回传、已回传的款色数，不含待复核。</p></div><a class='button' href='/category-planning?view=tracking{("&amp;season=" + quote(season)) if season else ""}'>返回执行追踪</a></section>
+        <section class='page-heading'><div><div class='eyebrow'>PRICE ARCHITECTURE</div><h1>上新价格带对比</h1><p>按款色数统计，计入待复核、复核通过待回传、已回传。</p></div><a class='button' href='/category-planning?view=tracking{("&amp;season=" + quote(season)) if season else ""}'>返回执行追踪</a></section>
         <section class='filter-bar'><form method='get' action='/stats'><label>年份季节<select name='season_year'><option value='' {'selected' if not season else ''}>全部季节</option>{''.join(f"<option value='{html.escape(value, quote=True)}' {'selected' if value == season else ''}>{html.escape(value)}</option>" for value in seasons)}</select></label><div class='stats-category-filter'><span>品类（可多选）</span><details class='stats-category-picker'><summary data-stats-category-summary>{html.escape(category_picker_label)}</summary><div class='stats-category-options'>{category_checkboxes}</div></details></div><button type='submit'>刷新统计</button></form></section>
         <div class='stats-band-grid'>{band_cards}</div>
         <script>

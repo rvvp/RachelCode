@@ -352,7 +352,7 @@ def _tracking_view(app, user, query, store):
                     ("一级品类","二级品类","完成进度(款色数)","完成率","实际款数","实际款色数"))
     body = "".join(rows) or "<tr><td colspan='16' class='empty'>保存品类企划和上新计划后，即可查看执行进度。</td></tr>"
     comparison = "/stats" + ("?" + urlencode({"season_year": season}) if season else "")
-    return f"""<section class='panel'><div class='panel-head'><div><div class='eyebrow'>PLAN EXECUTION</div><h2>品类企划执行追踪</h2><p class='hint'>完成率按实际款色数 ÷ 计划款色数计算。按上新审核的年份季节和一级品类统计。进度、实际数量和价格带均计入待复核、复核通过待回传、已回传的款色。</p><a href='{_esc(comparison)}'>对比各品类上新价格带占比（仅复核通过后） →</a></div>{picker}</div>
+    return f"""<section class='panel'><div class='panel-head'><div><div class='eyebrow'>PLAN EXECUTION</div><h2>品类企划执行追踪</h2><p class='hint'>完成率按实际款色数 ÷ 计划款色数计算。按上新审核的年份季节和一级品类统计。进度、实际数量和价格带均计入待复核、复核通过待回传、已回传的款色。</p><a href='{_esc(comparison)}'>对比各品类上新价格带占比 →</a></div>{picker}</div>
       <style>
       .progress-grid :is(th,td){{white-space:nowrap;text-align:center;padding:11px 8px;font-variant-numeric:tabular-nums}}
       .progress-grid tfoot tr th{{background:#dcece3;color:#174b38;font-weight:700;border-top:2px solid #97b6a5}}

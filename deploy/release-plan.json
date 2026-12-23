@@ -1,14 +1,15 @@
 {
   "schema": 1,
   "application": "planning",
-  "base_commit": "75cb12d18eb97f2df5709622a9a26004a2782c4e",
-  "repository_base_commit": "75cb12d18eb97f2df5709622a9a26004a2782c4e",
+  "base_commit": "0d848a8e83f8e60177bcd653b650105ad345bcbe",
+  "repository_base_commit": "0d848a8e83f8e60177bcd653b650105ad345bcbe",
   "database_migration": false,
   "reviewed_paths": [
     "deploy/release-plan.json",
+    "planning_center/merchandise.py",
     "planning_center/merchandise_web.py",
     "planning_center/web.py",
     "tests/test_planning.py"
   ],
-  "reason": "Move reviewed price-band comparisons under merchandise execution tracking."
+  "reason": "Align price-band comparisons with latest color records from review submission onward."
 }

@@ -5603,6 +5603,8 @@ class PlanningCenterTests(unittest.TestCase):
                 product["category"],
                 "天猫",
             )
+            if product['season_year'] == '2026秋冬':
+                continue  # Newest season has only pending reviews.
             planning_db.approve_pricing_record(
                 self.planning_db_path,
                 record["id"],

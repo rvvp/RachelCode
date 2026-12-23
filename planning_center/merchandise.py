@@ -209,23 +209,42 @@ def band_counts(rows, field, limits):
     return counts
 
 
+def execution_rows(pricing_path, season=""):
+    with closing(_readonly_connection(pricing_path)) as connection:
+        return connection.execute(
+            """SELECT sp.season_year, sp.style_code, pr.status, pr.category, pr.cost, pr.launch_price
+               FROM source_products sp JOIN pricing_records pr ON pr.id = (
+                   SELECT id FROM pricing_records WHERE source_product_id = sp.id
+                   ORDER BY created_at DESC, id DESC LIMIT 1
+               )
+               WHERE (? = '' OR sp.season_year = ?)
+                 AND pr.status IN ('review_pending','confirmed','published')""",
+            (season, season),
+        ).fetchall()
+
+
+def launch_comparison(rows, season, categories):
+    groups = {key: [] for key in categories or [""]}
+    for row in rows:
+        if season and row["season_year"] != season:
+            continue
+        key = row["category"] if categories else ""
+        if key in groups:
+            groups[key].append(row)
+    labels = band_labels(LAUNCH_LIMITS)
+    return {
+        key: [{"label": label, "count": n, "share": 100 * n / len(items) if items else 0}
+              for label, n in zip(labels, band_counts(items, "launch_price", LAUNCH_LIMITS))]
+        for key, items in groups.items()
+    }
+
+
 def category_progress(db_path, season_year, pricing_db_path=None):
     plan = get_season_plan(db_path, season_year)
     if not plan:
         return None
     pricing_path = pricing_db_path or db_path
-    with closing(_readonly_connection(pricing_path)) as connection:
-        price_rows = connection.execute(
-            """WITH ranked AS (
-                 SELECT sp.style_code, pr.status, pr.category, pr.cost, pr.launch_price
-                 FROM source_products sp JOIN pricing_records pr ON pr.id = (
-                     SELECT id FROM pricing_records WHERE source_product_id = sp.id
-                     ORDER BY created_at DESC, id DESC LIMIT 1
-                 ) WHERE sp.season_year = ?
-               ) SELECT * FROM ranked
-               WHERE status IN ('review_pending','confirmed','published')""",
-            (str(season_year),),
-        ).fetchall()
+    price_rows = execution_rows(pricing_path, str(season_year))
     from collections import defaultdict
     # All metrics use the same latest pricing row per source color.
     actual = defaultdict(list)
