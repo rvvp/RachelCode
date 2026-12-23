@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "application": "planning",
-  "base_commit": "d217226bbfd67036a16b45c7f01d143a2686f444",
-  "repository_base_commit": "d217226bbfd67036a16b45c7f01d143a2686f444",
+  "base_commit": "db2dc4dc5e24f40b8247e6df9d18451f44b514ed",
+  "repository_base_commit": "db2dc4dc5e24f40b8247e6df9d18451f44b514ed",
   "database_migration": false,
   "reviewed_paths": [
     "deploy/release-plan.json",
     "planning_center/web.py"
   ],
-  "reason": "Match sign-in layout to the planning dashboard and share its dress illustration."
+  "reason": "Use a dedicated fashion illustration on the sign-in page only."
 }
