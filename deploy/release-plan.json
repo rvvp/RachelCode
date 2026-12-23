@@ -1,12 +1,13 @@
 {
   "schema": 1,
   "application": "planning",
-  "base_commit": "db2dc4dc5e24f40b8247e6df9d18451f44b514ed",
-  "repository_base_commit": "db2dc4dc5e24f40b8247e6df9d18451f44b514ed",
+  "base_commit": "3b0891c52dd2d55c3cec50d9715416c7b08cd3d2",
+  "repository_base_commit": "3b0891c52dd2d55c3cec50d9715416c7b08cd3d2",
   "database_migration": false,
   "reviewed_paths": [
     "deploy/release-plan.json",
+    "planning_center/login_dancer.svg",
     "planning_center/web.py"
   ],
-  "reason": "Use a dedicated fashion illustration on the sign-in page only."
+  "reason": "Compose the sign-in panel with a locally bundled CC0 fashion illustration."
 }

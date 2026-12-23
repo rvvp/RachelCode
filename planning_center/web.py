@@ -25,24 +25,7 @@ from catalog_backend.uploads import detect_image_content_type
 from planning_center.rotation_web import RotationViews
 
 SESSIONS: dict[str, int] = {}
-LOGIN_SKETCH = """
-<svg aria-hidden="true" viewBox="0 0 280 320" fill="none" stroke="#76503e" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
-  <circle cx="140" cy="153" r="112" fill="#fffaf2" stroke="none"/>
-  <path fill="#fae8de" d="M114 72Q122 95 140 116Q151 90 167 69L170 98L158 137C183 153 181 222 262 266Q233 270 222 285Q189 281 178 301Q134 293 108 305Q83 284 66 292Q54 271 19 272C87 236 88 169 122 137L109 98Z"/>
-  <path d="M133 49Q135 61 123 64L106 70C91 76 94 113 84 137Q81 150 100 176M105 97L92 141Q93 149 105 164M151 45Q147 61 157 63L175 69C191 73 185 105 199 136Q204 146 179 176M174 96L190 140Q191 145 174 163"/>
-  <path fill="#795141" d="M135 55C114 46 117 18 139 19C153 12 168 34 153 50Q143 61 135 55"/>
-  <path fill="#795141" d="M131 23C119 14 136 1 143 9C153 5 157 19 147 23"/>
-  <path stroke="#f5d9bf" stroke-width=".9" d="M125 31Q126 48 146 54M127 27Q136 42 156 45M153 30Q152 37 145 39M132 19Q139 11 149 14M134 24Q148 26 154 37"/>
-  <path stroke-width=".85" d="M126 25Q113 29 121 47T119 73M155 28C169 42 151 47 162 58M128 17Q127 6 145 6M131 68L140 94"/>
-  <path d="M115 67Q126 102 140 115Q154 85 165 66M107 70L111 97Q119 111 122 135Q137 141 158 135Q160 113 171 97L174 70M110 94Q122 115 157 132M170 95Q162 111 148 119"/>
-  <path stroke-width=".8" d="M112 69Q122 107 154 126M113 103Q127 125 151 134M166 72Q160 98 142 115M119 119L135 135"/>
-  <path d="M121 139Q137 144 159 139C181 158 182 220 263 265Q234 267 224 285Q193 280 178 301Q142 292 108 305Q87 285 66 292Q53 272 18 272C90 229 91 161 121 139"/>
-  <path fill="#d5a28f" stroke="none" opacity=".35" d="M124 148Q97 266 43 272Q84 247 124 148M147 148Q144 241 172 296Q145 270 147 148M163 154Q201 253 239 265Q192 260 163 154M133 170Q124 273 108 293Q113 254 133 170"/>
-  <path d="M124 149C102 208 96 245 55 272M132 158Q114 228 110 291M148 165Q149 270 177 300M160 151Q183 242 216 269"/>
-  <path stroke-width=".8" d="M122 145Q85 233 50 249M130 153Q106 258 77 286M141 191Q137 268 126 294M156 158Q173 245 193 266M174 170Q202 239 252 257M26 277Q58 274 69 296Q87 290 106 310Q150 297 182 305Q197 287 228 289Q243 271 270 268"/>
-  <path fill="#f9dccc" d="M141 139C106 117 101 150 141 139C163 116 183 139 141 139L144 144C173 159 159 194 192 205L182 206L181 215C151 189 170 165 141 143Q115 167 130 209L121 200L116 203Q112 165 141 139Z"/>
-</svg>
-"""
+LOGIN_SKETCH = Path(__file__).with_name("login_dancer.svg").read_text(encoding="utf-8")
 
 DRESS_SKETCH = """
             <svg aria-hidden="true" viewBox="0 0 200 220" stroke="currentColor" fill="none" stroke-width="1.6" stroke-linejoin="round">
@@ -1695,10 +1678,12 @@ class PlanningApplication(RotationViews):
         .signin{display:grid;grid-template-columns:1fr 1fr;width:min(920px,100%);background:white;
           border-radius:16px;overflow:hidden;box-shadow:0 16px 60px #284a3712;border:1px solid #dedfd5}
         .signin .identity{background:#f4eee5;color:#634635;display:grid;justify-items:center;align-content:center;padding:44px 18px}
-        .signin .identity svg{width:238px;max-width:85%;color:#956e50;margin:16px 0}
+        .signin .identity{position:relative;overflow:hidden;align-content:start;justify-items:start;padding:46px 42px 0;min-height:510px}
+        .signin .identity svg{position:absolute;width:70%;right:3%;bottom:1%;transform:rotate(16deg)}
+        .signin .identity h1,.signin .identity small{position:relative;z-index:1}
         .signin h1{margin:0;font-size:32px;letter-spacing:.09em;color:inherit}
         .signin .identity small{font:12px Georgia,serif;letter-spacing:.18em}
-        .signin .identity p{margin:0;font-size:14px;letter-spacing:.16em}
+        .signin .identity p{margin:18px 0 0;font-size:13px;letter-spacing:.1em}
         .signin form{padding:clamp(32px,5vw,68px);display:grid;align-content:center;gap:22px;min-width:0}
         .signin h2{margin:0 0 6px;font-size:26px;color:#203e35}
         .signin label{display:grid;gap:8px;color:#344f43;font-size:14px;font-weight:600;min-width:0}
@@ -1712,7 +1697,8 @@ class PlanningApplication(RotationViews):
           body.login-body:has(.signin){padding:16px}
           .signin{grid-template-columns:100%;max-width:430px}
           .signin .identity{position:relative;justify-items:start;padding:28px 22px}
-          .signin .identity svg{position:absolute;width:20%;right:3%;top:50%;transform:translateY(-50%);margin:0}
+          .signin .identity{min-height:0}
+          .signin .identity svg{width:24%;right:2%;top:52%;bottom:auto;transform:translateY(-50%) rotate(16deg)}
           .signin .identity p{display:none}.signin h1{font-size:23px}
           .signin .identity small{font-size:10px;letter-spacing:.09em}
           .signin form{padding:28px 22px;gap:18px}.signin h2{font-size:21px}
