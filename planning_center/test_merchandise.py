@@ -206,6 +206,9 @@ class PlanTests(unittest.TestCase):
         from planning_center.merchandise_web import _tracking_view
         page = _tracking_view(SimpleNamespace(db_path=audit), {}, {}, self.db)
         self.assertEqual(page.count("scope='colgroup'"), 2)
+        self.assertIn('name="season" onchange="this.form.submit()"', page)
+        self.assertIn('class="tracking-actions"', page)
+        self.assertIn("tracking.xlsx?season=", page)
         self.assertEqual(page.count("<td>"), 16)
         self.assertIn("1201以上",page)
         self.assertIn("<small class='band-share'> / 33%</small>", page)

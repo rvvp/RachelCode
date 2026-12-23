@@ -1,17 +1,13 @@
 {
   "schema": 1,
   "application": "planning",
-  "base_commit": "f3c32af4da0d3248e9cd3374e093bd53f6386d1d",
-  "repository_base_commit": "f3c32af4da0d3248e9cd3374e093bd53f6386d1d",
+  "base_commit": "280037cc7d8eb51cab14ff331ffc20394a6e7fa1",
+  "repository_base_commit": "280037cc7d8eb51cab14ff331ffc20394a6e7fa1",
   "database_migration": false,
   "reviewed_paths": [
     "deploy/release-plan.json",
-    "planning_center/annual_budget.py",
-    "planning_center/merchandise_excel.py",
     "planning_center/merchandise_web.py",
-    "planning_center/web.py",
-    "planning_center/test_merchandise.py",
-    "tests/test_planning.py"
+    "planning_center/test_merchandise.py"
   ],
-  "reason": "Restrict budgets and plan changes to administrators; allow seasonal and tracking exports for readers."
+  "reason": "Auto-apply execution tracking season and align export control."
 }

@@ -340,12 +340,15 @@ def _tracking_view(app, user, query, store):
     plans = service.list_season_plans(store)
     season = query.get("season") or (plans[0]["season_year"] if plans else "")
     options = "".join(f"<option value='{_esc(item['season_year'])}' {'selected' if item['season_year'] == season else ''}>{_esc(item['season_year'])}</option>" for item in plans)
-    picker = f"<form method='get' action='/category-planning' class='inline-filter'><input type='hidden' name='view' value='tracking'><label>年份季节<select name='season'>{options}</select></label><button class='button' type='submit'>查看</button></form>" if plans else ""
+    picker = f"""<form method="get" action="/category-planning" class="tracking-season">
+      <input type="hidden" name="view" value="tracking">
+      <label>年份季节<select name="season" onchange="this.form.submit()">{options}</select></label>
+      <noscript><button type="submit">查看</button></noscript></form>""" if plans else ""
     result = service.category_progress(store, season, app.db_path) if season else None
     rows = []
     footer = ""
     if result and result["progress"]:
-        picker = f"""<div class="merchandise-actions">{picker}<a class="button" href="/category-planning/tracking.xlsx?season={quote(season)}">导出Excel</a></div>"""
+        picker = f"""<div class="tracking-actions">{picker}<a class="button" href="/category-planning/tracking.xlsx?season={quote(season)}">导出Excel</a></div>"""
         completed = planned = 0
         for item in result["progress"]:
             target = item["planned_colors_tmall"] + item["planned_colors_vip"]
@@ -405,6 +408,15 @@ WORKSPACE_THEME = """<style>
 .merch-workspace :focus-visible{outline:2px solid var(--caramel);outline-offset:2px}
 .merch-workspace .primary:hover{background:#523624;color:white}
 .merch-workspace .merchandise-actions{margin-left:auto;max-width:100%}
+.merch-workspace .tracking-actions,.merch-workspace .tracking-season{
+  display:flex;align-items:flex-end;justify-content:flex-end;gap:10px;margin:0 0 0 auto;max-width:100%;flex-wrap:wrap}
+.merch-workspace .tracking-season label{display:grid;gap:5px;font-size:12px;color:var(--muted)}
+.merch-workspace .tracking-season select,.merch-workspace .tracking-actions .button,
+.merch-workspace .tracking-season button{
+  box-sizing:border-box;height:40px;min-height:40px;min-width:116px;border:1px solid #d9cbbb;
+  border-radius:6px;padding:0 12px;margin:0;background:white;color:var(--ink);font-size:14px}
+.merch-workspace .tracking-actions .button{display:inline-flex;align-items:center;justify-content:center}
+.merch-workspace .tracking-actions .button:hover{background:var(--linen)}
 .merch-workspace .table-wrap{border-radius:6px;border:1px solid var(--line)}
 .merch-workspace table :is(th,td){border-color:var(--line)}
 .merch-workspace tbody tr:hover td{background:#fbf5eb}
