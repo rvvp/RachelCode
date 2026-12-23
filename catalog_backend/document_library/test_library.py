@@ -57,6 +57,9 @@ class WorkbookTests(unittest.TestCase):
         self.assertEqual({b[1] for b in blocks.values()},
                          set(charts.SHEETS) | {"上下套装", "上装套装", "三件套套装"})
         result = charts.blocks(charts.read(charts.export([(b[0], b) for b in blocks.values()])))
+        for _, layout, page, row in result.values():
+            note = page.cell(row + 9, 1 if layout.endswith("套装") else 2).value
+            self.assertIn("尺码表存在1-3cm误差，敬请谅解！", note)
         for key, cell, expected in (("s1", 12, 38), ("s3", 7, "备注内容"), ("s4", 10, 0)):
             _, kind, sheet, start = result[key]
             self.assertEqual(kind, blocks[key][1])
@@ -211,7 +214,7 @@ class LibraryRouteTests(unittest.TestCase):
         self.assertEqual(headers["Content-Type"], "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
         self.assertTrue(headers["Content-Disposition"].startswith("attachment;"))
         self.assertEqual(hashlib.sha256(response["body"]).hexdigest(),
-                         "8efea546b17a091c8f8c15d2981acc0e8f4b08e4be947147542b16bca7c4de8e")
+                         "b936b413b1ff5c009580280a229ee427f3643f52e66d0ad8b3ff12485f4e13c6")
 
     def test_import_alias_export_and_password_scope(self):
         self.assertTrue(self.request("/document-library")["status"].startswith("302"))

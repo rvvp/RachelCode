@@ -1,16 +1,13 @@
 {
   "schema": 1,
   "application": "catalog",
-  "base_commit": "b4a61dc815489c41ca2000012b90c1f2864394a8",
-  "repository_base_commit": "b4a61dc815489c41ca2000012b90c1f2864394a8",
+  "base_commit": "17e848c9374c28bc132323d1dee9460bc6b19c35",
+  "repository_base_commit": "17e848c9374c28bc132323d1dee9460bc6b19c35",
   "database_migration": false,
   "reviewed_paths": [
     "catalog_backend/assets/size-chart-template.xlsx",
-    "catalog_backend/document_library/README.md",
-    "catalog_backend/document_library/charts.py",
-    "catalog_backend/document_library/rules.py",
     "catalog_backend/document_library/test_library.py",
     "deploy/release-plan.json"
   ],
-  "reason": "Add a three-piece suit size-chart layout while preserving existing module-three templates and workflows."
+  "reason": "Update the downloadable size chart workbook and verify consistent measurement notices across seven layouts."
 }
