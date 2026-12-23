@@ -1728,7 +1728,7 @@ class PlanningApplication(RotationViews):
           </a>
         </section>
         """ + f"""
-        <div class="home-caption"><h2>上新审核概况</h2><a href='/stats'>查看价格带统计 →</a></div>
+        <div class="home-caption"><h2>上新审核概况</h2><a href='/category-planning?view=tracking'>查看执行追踪 →</a></div>
         <section class="home-counts" aria-label="上新审核概况">
           <a href='/workbench'><span>待定价商品</span><strong>{pending:,}</strong></a>
           <a href='/workbench?status=confirmed'><span>待回传</span><strong>{confirmed:,}</strong></a>
@@ -2915,7 +2915,7 @@ class PlanningApplication(RotationViews):
         else:
             band_cards = band_card("价格带分布", db.pricing_stats(self.db_path, season, ""))
         content = f"""
-        <section class='page-heading'><div><div class='eyebrow'>PRICE ARCHITECTURE</div><h1>价格带统计</h1><p>统计口径为已确认或已发布的款色数，未定价商品不计入占比。</p></div></section>
+        <section class='page-heading'><div><div class='eyebrow'>PRICE ARCHITECTURE</div><h1>复核通过价格带对比</h1><p>仅统计复核通过待回传、已回传的款色数，不含待复核。</p></div><a class='button' href='/category-planning?view=tracking{("&amp;season=" + quote(season)) if season else ""}'>返回执行追踪</a></section>
         <section class='filter-bar'><form method='get' action='/stats'><label>年份季节<select name='season_year'><option value='' {'selected' if not season else ''}>全部季节</option>{''.join(f"<option value='{html.escape(value, quote=True)}' {'selected' if value == season else ''}>{html.escape(value)}</option>" for value in seasons)}</select></label><div class='stats-category-filter'><span>品类（可多选）</span><details class='stats-category-picker'><summary data-stats-category-summary>{html.escape(category_picker_label)}</summary><div class='stats-category-options'>{category_checkboxes}</div></details></div><button type='submit'>刷新统计</button></form></section>
         <div class='stats-band-grid'>{band_cards}</div>
         <script>
@@ -2941,7 +2941,7 @@ class PlanningApplication(RotationViews):
         }})();
         </script>
         """
-        return self.shell("价格带统计", content, user, "stats")
+        return self.shell("价格带统计", content, user, "category-planning")
 
     def render_accounts(
         self,
@@ -3049,7 +3049,7 @@ class PlanningApplication(RotationViews):
         return f"<!doctype html><html lang='zh-CN'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>{html.escape(title)}</title><style>{self.css()}</style><style>{price_display_css}</style></head><body class='{body_class}'>{content}</body></html>"
 
     def shell(self, title: str, content: str, user: dict, current: str) -> str:
-        nav_items = [("dashboard", "/dashboard", "企划总览"), ("category-planning", "/category-planning", "商品企划"), ("workbench", "/workbench", "上新审核"), ("rules", "/rules", "商品规则"), ("system-rules", "/system-rules", "系统规则"), ("stats", "/stats", "价格带统计")]
+        nav_items = [("dashboard", "/dashboard", "企划总览"), ("category-planning", "/category-planning", "商品企划"), ("workbench", "/workbench", "上新审核"), ("rules", "/rules", "商品规则"), ("system-rules", "/system-rules", "系统规则")]
         nav_items.insert(3, ("rotation", "/rotation", "货品轮转"))
         if user.get("role") == "admin":
             nav_items.append(("accounts", "/accounts", "账号管理"))

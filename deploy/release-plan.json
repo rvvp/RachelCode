@@ -1,13 +1,14 @@
 {
   "schema": 1,
   "application": "planning",
-  "base_commit": "011eeaf9be0ca6473e3966aeb4635b8b636e8d26",
-  "repository_base_commit": "011eeaf9be0ca6473e3966aeb4635b8b636e8d26",
+  "base_commit": "75cb12d18eb97f2df5709622a9a26004a2782c4e",
+  "repository_base_commit": "75cb12d18eb97f2df5709622a9a26004a2782c4e",
   "database_migration": false,
   "reviewed_paths": [
     "deploy/release-plan.json",
     "planning_center/merchandise_web.py",
+    "planning_center/web.py",
     "tests/test_planning.py"
   ],
-  "reason": "Apply warm planning palette only to merchandise workspace views."
+  "reason": "Move reviewed price-band comparisons under merchandise execution tracking."
 }
