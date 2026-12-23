@@ -223,20 +223,7 @@ def execution_rows(pricing_path, season=""):
         ).fetchall()
 
 
-def launch_comparison(rows, season, categories):
-    groups = {key: [] for key in categories or [""]}
-    for row in rows:
-        if season and row["season_year"] != season:
-            continue
-        key = row["category"] if categories else ""
-        if key in groups:
-            groups[key].append(row)
-    labels = band_labels(LAUNCH_LIMITS)
-    return {
-        key: [{"label": label, "count": n, "share": 100 * n / len(items) if items else 0}
-              for label, n in zip(labels, band_counts(items, "launch_price", LAUNCH_LIMITS))]
-        for key, items in groups.items()
-    }
+
 
 
 def category_progress(db_path, season_year, pricing_db_path=None):

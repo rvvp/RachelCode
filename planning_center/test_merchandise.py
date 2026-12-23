@@ -190,7 +190,8 @@ class PlanTests(unittest.TestCase):
                     (3,'VYS1','2027春夏'),(4,'VYS2','2027秋冬'),(5,'VYS3','2027春夏');
             """)
             for i,status in enumerate(['review_pending','confirmed','published','published','review_pending','suggested'],1):
-                db.execute("INSERT INTO pricing_records VALUES(?,?,?,?,'连衣裙',150,599)",(i,min(i,5),i,status))
+                price = 299 if i == 1 else 599
+                db.execute("INSERT INTO pricing_records VALUES(?,?,?,?,'连衣裙',150,?)",(i,min(i,5),i,status,price))
         for rev,styles,count in [(0,None,3),(1,5,2)]:
             service.save_revision(self.db,self.season,rev,"test",items=[dict(self.item,planned_styles=styles)])
             row = service.category_progress(self.db,self.season,audit)["progress"][0]
@@ -198,7 +199,7 @@ class PlanTests(unittest.TestCase):
             self.assertEqual(row["completed_basis"],count)
             self.assertEqual(row["completion_rate"],count/(styles or 10))
             self.assertEqual(row["cost_distribution"],[3,0,0,0,0])
-            self.assertEqual(row["launch_distribution"],[0,0,3,0,0])
+            self.assertEqual(row["launch_distribution"],[1,0,2,0,0])
 
         from types import SimpleNamespace
         from planning_center.merchandise_web import _tracking_view
@@ -206,6 +207,9 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(page.count("scope='colgroup'"), 2)
         self.assertEqual(page.count("<td>"), 16)
         self.assertIn("1201以上",page)
+        self.assertIn("<small class='band-share'> / 33%</small>", page)
+        self.assertIn("<small class='band-share'> / 67%</small>", page)
+        self.assertIn("上新价格带比例为各价格带款色数占本品类上新价格带款色总数", page)
         self.assertIn("完成进度(款色数)", page)
         self.assertIn("二级品类", page)
         self.assertIn("<td>3 / 10</td>", page)

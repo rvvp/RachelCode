@@ -49,10 +49,7 @@ class PlanningApplication(RotationViews):
         path = environ.get("PATH_INFO", "/")
         parsed_query = parse_qs(environ.get("QUERY_STRING", ""), keep_blank_values=True)
         query = {key: values[0] for key, values in parsed_query.items()}
-        # Most pages use scalar query values, while the stats page accepts
-        # repeated category parameters for its multi-select filter.
-        if "category" in parsed_query:
-            query["categories"] = tuple(parsed_query["category"])
+
         user = self.current_user(environ)
         try:
             if path == "/healthz" and method == "GET":
@@ -192,7 +189,7 @@ class PlanningApplication(RotationViews):
                     self.path_id(path, "/rules/supplier/", "/delete"),
                 )
             if path == "/stats" and method == "GET":
-                return self.html_response(start_response, self.render_stats(user, query))
+                return self.redirect(start_response, "/category-planning?view=tracking")
             if path == "/settings" and method == "GET":
                 return self.html_response(start_response, self.render_settings(user))
             return self.html_response(start_response, self.render_message("页面不存在", "没有找到你要访问的页面。"), status="404 Not Found")
@@ -2847,96 +2844,7 @@ class PlanningApplication(RotationViews):
             return f"{float(lower):g} 及以上"
         return f"{float(lower):g} ≤ 成本 < {float(upper):g}"
 
-    def render_stats(self, user: dict, query: dict) -> str:
-        requested_season = query.get("season_year")
-        raw_categories = query.get("categories")
-        if raw_categories is None:
-            raw_categories = [query.get("category", "")]
-        elif isinstance(raw_categories, str):
-            raw_categories = [raw_categories]
-        requested_categories = []
-        for raw_category in raw_categories:
-            requested_categories.extend(
-                part.strip()
-                for part in re.split(r"[,，]", str(raw_category or ""))
-                if part.strip()
-            )
-        requested_categories = list(dict.fromkeys(requested_categories))
-        # Include records from review submission onward. Use the newest
-        # season represented by that dataset on first entry, while retaining
-        # an explicit empty value as the user's intentional "all seasons"
-        # selection.
-        from planning_center.merchandise import execution_rows, launch_comparison
-        rows = execution_rows(self.db_path)
-        seasons = sorted({row["season_year"] for row in rows if row["season_year"]}, reverse=True)
-        season = seasons[0] if requested_season is None and seasons else str(requested_season or "").strip()
-        category_options = [
-            str(item["name"])
-            for item in db.list_category_options(self.db_path, enabled_only=True)
-            if str(item.get("name") or "").strip()
-        ]
-        category_options = list(dict.fromkeys(category_options))
-        selected_categories = [category for category in requested_categories if category in category_options]
-        category_picker_label = (
-            "全部品类"
-            if not selected_categories
-            else selected_categories[0]
-            if len(selected_categories) == 1
-            else f"已选 {len(selected_categories)} 个品类"
-        )
-        category_checkboxes = (
-            f"<label class='stats-category-option stats-category-option-all'><input type='checkbox' name='category' value='' data-stats-category-all {'checked' if not selected_categories else ''}><span>全部品类</span></label>"
-            + "".join(
-                f"<label class='stats-category-option'><input type='checkbox' name='category' value='{html.escape(option, quote=True)}' data-stats-category-option {'checked' if option in selected_categories else ''}><span>{html.escape(option)}</span></label>"
-                for option in category_options
-            )
-        )
 
-        def band_card(title: str, stats: list[dict]) -> str:
-            total = sum(item["count"] for item in stats)
-            bars = "".join(
-                f"<div class='band-row'><div class='band-label'><span>{html.escape(item['label'])}</span><strong>{item['count']} 款色 · {item['share']:.1f}%</strong></div><div class='bar'><i style='width:{min(100, item['share'])}%'></i></div></div>"
-                for item in stats
-            )
-            card_body = bars or '<p class="empty">暂无符合条件的款色。</p>'
-            return (
-                f"<section class='panel stats-band-card'><div class='panel-head'><div><div class='eyebrow'>CURRENT MIX</div><h2>{html.escape(title)}</h2></div><span class='count'>合计 {total} 款色</span></div>"
-                f"{card_body}</section>"
-            )
-
-        stats_by_category = launch_comparison(rows, season, selected_categories)
-        band_cards = "".join(
-            band_card(category or "价格带分布", stats)
-            for category, stats in stats_by_category.items()
-        )
-        content = f"""
-        <section class='page-heading'><div><div class='eyebrow'>PRICE ARCHITECTURE</div><h1>上新价格带对比</h1><p>按款色数统计，计入待复核、复核通过待回传、已回传。</p></div><a class='button' href='/category-planning?view=tracking{("&amp;season=" + quote(season)) if season else ""}'>返回执行追踪</a></section>
-        <section class='filter-bar'><form method='get' action='/stats'><label>年份季节<select name='season_year'><option value='' {'selected' if not season else ''}>全部季节</option>{''.join(f"<option value='{html.escape(value, quote=True)}' {'selected' if value == season else ''}>{html.escape(value)}</option>" for value in seasons)}</select></label><div class='stats-category-filter'><span>品类（可多选）</span><details class='stats-category-picker'><summary data-stats-category-summary>{html.escape(category_picker_label)}</summary><div class='stats-category-options'>{category_checkboxes}</div></details></div><button type='submit'>刷新统计</button></form></section>
-        <div class='stats-band-grid'>{band_cards}</div>
-        <script>
-        (() => {{
-          const allOption = document.querySelector('[data-stats-category-all]');
-          const categoryOptions = Array.from(document.querySelectorAll('[data-stats-category-option]'));
-          const summary = document.querySelector('[data-stats-category-summary]');
-          const updateSummary = () => {{
-            const checked = categoryOptions.filter((option) => option.checked);
-            if (!checked.length) {{
-              allOption.checked = true;
-              summary.textContent = '全部品类';
-            }} else {{
-              allOption.checked = false;
-              summary.textContent = checked.length === 1 ? checked[0].nextElementSibling.textContent : `已选 ${{checked.length}} 个品类`;
-            }}
-          }};
-          allOption?.addEventListener('change', () => {{
-            if (allOption.checked) categoryOptions.forEach((option) => {{ option.checked = false; }});
-            updateSummary();
-          }});
-          categoryOptions.forEach((option) => option.addEventListener('change', updateSummary));
-        }})();
-        </script>
-        """
-        return self.shell("价格带统计", content, user, "category-planning")
 
     def render_accounts(
         self,
@@ -3040,7 +2948,7 @@ class PlanningApplication(RotationViews):
 
     def page(self, title: str, content: str, user: dict | None) -> str:
         body_class = "app-body" if user else "login-body"
-        price_display_css = ".pricing-table .price-cell .final-price{display:block;font-size:30px;line-height:1.1}.pricing-table .price-cell .calculated-price{display:block;margin-top:5px;font-size:12px;color:var(--muted)}.pricing-excel-toolbar-only>a{grid-column:3}.stats-category-filter{display:flex;flex-direction:column;gap:4px;color:var(--muted);font-size:12px}.stats-category-picker{position:relative;min-width:250px;color:var(--ink);font-size:14px}.stats-category-picker summary{min-height:42px;padding:9px 34px 9px 10px;border:1px solid #cfd8d1;border-radius:3px;background:#fff;cursor:pointer;list-style-position:inside}.stats-category-options{position:absolute;z-index:6;top:calc(100% + 5px);left:0;width:100%;max-height:300px;padding:7px;background:#fff;border:1px solid #cfd8d1;box-shadow:0 12px 30px rgba(20,31,25,.14);overflow:auto}.filter-bar .stats-category-option{display:flex;flex-direction:row;align-items:center;gap:9px;padding:7px 8px;color:var(--ink);font-size:13px;cursor:pointer;white-space:nowrap}.filter-bar .stats-category-option:hover{background:#f4f7f4}.filter-bar .stats-category-option input{flex:0 0 16px;width:16px;min-width:16px;height:16px;margin:0;accent-color:var(--deep)}.stats-category-option span{min-width:0;overflow:hidden;text-overflow:ellipsis}.stats-category-option-all{border-bottom:1px solid var(--line);margin-bottom:4px;font-weight:600}.stats-band-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;align-items:start}.stats-band-card{margin-bottom:0}.stats-band-card:only-child{grid-column:1/-1}.stats-band-card .panel-head{margin-bottom:18px}@media(max-width:900px){.stats-band-grid{grid-template-columns:1fr}.stats-band-card:only-child{grid-column:auto}.stats-category-picker{min-width:0;width:100%}.stats-category-options{position:static;margin-top:5px}.stats-category-filter{width:100%}}"
+        price_display_css = ".pricing-table .price-cell .final-price{display:block;font-size:30px;line-height:1.1}.pricing-table .price-cell .calculated-price{display:block;margin-top:5px;font-size:12px;color:var(--muted)}.pricing-excel-toolbar-only>a{grid-column:3}"
         return f"<!doctype html><html lang='zh-CN'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>{html.escape(title)}</title><style>{self.css()}</style><style>{price_display_css}</style></head><body class='{body_class}'>{content}</body></html>"
 
     def shell(self, title: str, content: str, user: dict, current: str) -> str:

@@ -341,8 +341,14 @@ def _tracking_view(app, user, query, store):
             styles = f"{item['actual_styles']:,}"
             if item["planned_styles"]:
                 styles += f"<br><small>款数完成率 {item['completion_rate']:.1%}</small>"
-            cells = "".join(f"<td>{count:,}</td>" for count in item["cost_distribution"] + item["launch_distribution"])
-            rows.append(f"<tr><td>{_esc(item['primary_category'])}</td><td><strong>{_esc(item['category_name'])}</strong></td><td>{progress}</td><td>{rate}</td><td>{styles}</td><td>{item['actual_colors']:,}</td>{cells}</tr>")
+            cost_cells = "".join(f"<td>{count:,}</td>" for count in item["cost_distribution"])
+            launch_total = sum(item["launch_distribution"])
+            launch_cells = "".join(
+                f"<td>{count:,}<small class='band-share'> / {count / launch_total:.0%}</small></td>"
+                if launch_total else f"<td>{count:,}<small class='band-share'> / 0%</small></td>"
+                for count in item["launch_distribution"]
+            )
+            rows.append(f"<tr><td>{_esc(item['primary_category'])}</td><td><strong>{_esc(item['category_name'])}</strong></td><td>{progress}</td><td>{rate}</td><td>{styles}</td><td>{item['actual_colors']:,}</td>{cost_cells}{launch_cells}</tr>")
         total_rate = f"{completed/planned:.1%}" if planned else "—"
         footer = f"""<tfoot><tr><th scope="row" colspan="2">总进度</th>
           <th>{completed:,} / {planned:,}</th><th>{total_rate}</th><th colspan="12"></th></tr></tfoot>"""
@@ -351,10 +357,11 @@ def _tracking_view(app, user, query, store):
     fixed = "".join(f"<th rowspan='2' scope='col'>{name}</th>" for name in
                     ("一级品类","二级品类","完成进度(款色数)","完成率","实际款数","实际款色数"))
     body = "".join(rows) or "<tr><td colspan='16' class='empty'>保存品类企划和上新计划后，即可查看执行进度。</td></tr>"
-    comparison = "/stats" + ("?" + urlencode({"season_year": season}) if season else "")
-    return f"""<section class='panel'><div class='panel-head'><div><div class='eyebrow'>PLAN EXECUTION</div><h2>品类企划执行追踪</h2><p class='hint'>完成率按实际款色数 ÷ 计划款色数计算。按上新审核的年份季节和一级品类统计。进度、实际数量和价格带均计入待复核、复核通过待回传、已回传的款色。</p><a href='{_esc(comparison)}'>对比各品类上新价格带占比 →</a></div>{picker}</div>
+
+    return f"""<section class='panel'><div class='panel-head'><div><div class='eyebrow'>PLAN EXECUTION</div><h2>品类企划执行追踪</h2><p class='hint'>完成率按实际款色数 ÷ 计划款色数计算。按上新审核的年份季节和一级品类统计。进度、实际数量和价格带均计入待复核、复核通过待回传、已回传的款色。上新价格带比例为各价格带款色数占本品类上新价格带款色总数。</p></div>{picker}</div>
       <style>
       .progress-grid :is(th,td){{white-space:nowrap;text-align:center;padding:11px 8px;font-variant-numeric:tabular-nums}}
+      .progress-grid .band-share{{font-size:12px;color:var(--muted);font-weight:400}}
       .progress-grid tfoot tr th{{background:#dcece3;color:#174b38;font-weight:700;border-top:2px solid #97b6a5}}
       .progress-grid thead th{{background:#edf4ef;color:#254638}}
       .progress-grid thead tr:first-child th:last-child,.progress-grid thead tr:nth-child(2) th:nth-child(n+6){{background:#e7eff7;color:#284766}}

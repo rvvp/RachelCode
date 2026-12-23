@@ -5490,8 +5490,8 @@ class PlanningCenterTests(unittest.TestCase):
         self.assertNotIn("href='/stats'", dashboard_html)
         self.assertIn("href='/category-planning?view=tracking'", dashboard_html)
         tracking = self.wsgi_request(app, "/category-planning?view=tracking", cookie=cookie)["body"].decode()
-        self.assertIn("对比各品类上新价格带占比", tracking)
-        self.assertIn("href='/stats", tracking)
+        self.assertIn("上新价格带比例为各价格带款色数占本品类上新价格带款色总数", tracking)
+        self.assertNotIn("对比各品类上新价格带占比", tracking)
         self.assertIn("品类企划和上新计划", category_html)
         self.assertIn("执行追踪", category_html)
         self.assertNotIn("新建季节企划", category_html)
@@ -5535,134 +5535,12 @@ class PlanningCenterTests(unittest.TestCase):
         self.assertTrue(unauthenticated["status"].startswith("302"))
         self.assertEqual(dict(unauthenticated["headers"])["Location"], "/login")
 
-    def test_stats_defaults_to_latest_season_and_uses_rule_category_options(self):
-        planning_db.save_category_option(self.planning_db_path, "针织上衣", "针织上衣", 20)
-        planning_db.save_category_option(self.planning_db_path, "半身裙", "半身裙", 30)
-        planning_db.save_category_option(self.planning_db_path, "T恤", "T恤", 40)
-        planning_db.save_category_cost_rule(self.planning_db_path, "2026春夏", None, 600, 4)
-        planning_db.save_category_cost_rule(self.planning_db_path, "2026秋冬", None, 600, 4)
-        planning_db.save_category_rule(self.planning_db_path, "2026秋冬", "连衣裙", 4.2)
-        products = [
-            {
-                "id": 5101,
-                "style_code": "STATS-SS-001",
-                "style_color": "STATS-SS-001-黑",
-                "product_name": "半身裙春夏款",
-                "season_year": "2026春夏",
-                "supplier": "统计供应商",
-                "category": "半身裙",
-                "actual_cost": 100,
-                "status": "pending",
-                "source_version_no": 1,
-            },
-            {
-                "id": 5102,
-                "style_code": "STATS-AW-001",
-                "style_color": "STATS-AW-001-黑",
-                "product_name": "针织上衣秋冬款",
-                "season_year": "2026秋冬",
-                "supplier": "统计供应商",
-                "category": "针织上衣",
-                "actual_cost": 150,
-                "status": "pending",
-                "source_version_no": 1,
-            },
-            {
-                "id": 5103,
-                "style_code": "STATS-AW-002",
-                "style_color": "STATS-AW-002-白",
-                "product_name": "连衣裙秋冬款",
-                "season_year": "2026秋冬",
-                "supplier": "统计供应商",
-                "category": "连衣裙",
-                "actual_cost": 200,
-                "status": "pending",
-                "source_version_no": 1,
-            },
-            {
-                "id": 5104,
-                "style_code": "STATS-AW-003",
-                "style_color": "STATS-AW-003-灰",
-                "product_name": "T恤秋冬款",
-                "season_year": "2026秋冬",
-                "supplier": "统计供应商",
-                "category": "T恤",
-                "actual_cost": 75,
-                "status": "pending",
-                "source_version_no": 1,
-            },
-        ]
-        planning_db.upsert_source_products(self.planning_db_path, products)
-        for product in products:
-            record = planning_db.create_pricing_record(self.planning_db_path, product, "商品部企划员")
-            planning_db.submit_pricing_for_review(
-                self.planning_db_path,
-                record["id"],
-                record["calculated_price"],
-                "商品部企划员",
-                product["category"],
-                "天猫",
-            )
-            if product['season_year'] == '2026秋冬':
-                continue  # Newest season has only pending reviews.
-            planning_db.approve_pricing_record(
-                self.planning_db_path,
-                record["id"],
-                record["calculated_price"],
-                "天猫",
-                "企划管理员",
-            )
-
+    def test_stats_page_redirects_to_execution_tracking(self):
         app = PlanningApplication(self.planning_db_path, "http://catalog.test")
         cookie = self.login_cookie(app, "planner")
-        default_page = self.wsgi_request(app, "/stats", cookie=cookie)
-        default_html = default_page["body"].decode("utf-8")
-        rules_html = self.wsgi_request(app, "/rules", cookie=cookie)["body"].decode("utf-8")
-        self.assertTrue(default_page["status"].startswith("200"))
-        self.assertIn("<option value='2026秋冬' selected>2026秋冬</option>", default_html)
-        self.assertNotIn("<option value='2026春夏' selected>", default_html)
-        self.assertIn("data-stats-category-all checked", default_html)
-        self.assertIn("name='category' value='针织上衣'", default_html)
-        self.assertIn("name='category' value='半身裙'", default_html)
-        self.assertIn("name='category' value='T恤'", default_html)
-        for option in planning_db.list_category_options(self.planning_db_path, enabled_only=True):
-            self.assertIn(f"<strong>{option['name']}</strong>", rules_html)
-            self.assertIn(f"name='category' value='{option['name']}'", default_html)
-        self.assertIn(".filter-bar .stats-category-option input{flex:0 0 16px;width:16px;min-width:16px", default_html)
-        self.assertIn("cursor:pointer;white-space:nowrap", default_html)
-        self.assertIn("合计 3 款色", default_html)
-        self.assertNotIn("合计 3 款</span>", default_html)
-        self.assertIn("款色数", default_html)
-        self.assertNotIn("统计款式", default_html)
-        self.assertNotIn("最低价格带", default_html)
-        self.assertNotIn("最高价格带", default_html)
-
-        all_seasons_page = self.wsgi_request(app, "/stats?season_year=", cookie=cookie)
-        all_seasons_html = all_seasons_page["body"].decode("utf-8")
-        self.assertIn("<option value='' selected>全部季节</option>", all_seasons_html)
-        self.assertIn("合计 4 款色", all_seasons_html)
-
-        category_page = self.wsgi_request(app, "/stats?season_year=2026%E7%A7%8B%E5%86%AC&category=%E9%92%88%E7%BB%87%E4%B8%8A%E8%A1%A3", cookie=cookie)
-        category_html = category_page["body"].decode("utf-8")
-        self.assertIn("name='category' value='针织上衣' data-stats-category-option checked", category_html)
-        self.assertIn("合计 1 款色", category_html)
-        self.assertIn("<h2>针织上衣</h2>", category_html)
-
-        multi_category_page = self.wsgi_request(
-            app,
-            "/stats?season_year=2026%E7%A7%8B%E5%86%AC&category=%E8%BF%9E%E8%A1%A3%E8%A3%99&category=%E9%92%88%E7%BB%87%E4%B8%8A%E8%A1%A3&category=T%E6%81%A4",
-            cookie=cookie,
-        )
-        multi_category_html = multi_category_page["body"].decode("utf-8")
-        self.assertTrue(multi_category_page["status"].startswith("200"))
-        self.assertEqual(multi_category_html.count("class='panel stats-band-card'"), 3)
-        self.assertIn("<h2>连衣裙</h2>", multi_category_html)
-        self.assertIn("<h2>针织上衣</h2>", multi_category_html)
-        self.assertIn("<h2>T恤</h2>", multi_category_html)
-        self.assertEqual(multi_category_html.count("合计 1 款色"), 3)
-        self.assertIn("grid-template-columns:repeat(2,minmax(0,1fr))", multi_category_html)
-        self.assertIn("@media(max-width:900px){.stats-band-grid{grid-template-columns:1fr}", multi_category_html)
-        self.assertIn("summary data-stats-category-summary>已选 3 个品类</summary>", multi_category_html)
+        response = self.wsgi_request(app, "/stats", cookie=cookie)
+        self.assertTrue(response["status"].startswith("302"))
+        self.assertEqual(dict(response["headers"]).get("Location"), "/category-planning?view=tracking")
 
     def test_planning_healthz_identifies_loaded_release_without_login(self):
         from planning_center.release import PLANNING_RELEASE_COMMIT, PLANNING_RELEASE_GENERATION, PLANNING_SOURCE_FINGERPRINT
