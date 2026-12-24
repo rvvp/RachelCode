@@ -399,7 +399,6 @@ WORKSPACE_THEME = """<style>
 }
 .merch-workspace .category-heading{background:var(--linen);border:1px solid var(--line);
   padding:22px 26px;border-radius:12px;margin-bottom:14px}
-.merch-workspace .category-heading h1{color:var(--deep);font-size:32px;font-weight:600}
 .merch-workspace .merchandise-tabs a.active{background:#f7f1e9;border-radius:6px 6px 0 0}
 .merch-workspace .panel{border-radius:12px}
 .merch-workspace .panel-head{flex-wrap:wrap}

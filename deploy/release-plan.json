@@ -1,12 +1,13 @@
 {
   "schema": 1,
   "application": "planning",
-  "base_commit": "7b110594b43670c3d6c7c477b277515c8fbc4b6e",
-  "repository_base_commit": "7b110594b43670c3d6c7c477b277515c8fbc4b6e",
+  "base_commit": "bd6f445aa9616083c22dda457aeac8826b8d9cba",
+  "repository_base_commit": "bd6f445aa9616083c22dda457aeac8826b8d9cba",
   "database_migration": false,
   "reviewed_paths": [
     "deploy/release-plan.json",
-    "planning_center/login_cover.webp"
+    "planning_center/merchandise_web.py",
+    "planning_center/web.py"
   ],
-  "reason": "Use the approved transparent cover artwork on the Planning sign-in page."
+  "reason": "Unify page and card typography across the Planning Center."
 }

@@ -1731,7 +1731,7 @@ class PlanningApplication(RotationViews):
         .app-shell:has(.overview) header nav a{flex:none;white-space:nowrap}
         .overview{color:#203e35;padding:12px 0}
         .overview h1,.overview h2,.overview p{margin:0}
-        .overview h1{font-size:32px;letter-spacing:.06em;margin-bottom:24px}
+        .overview h1{margin-bottom:24px}
         .home-entries,.home-counts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px}
         .home-entries>a{position:relative;isolation:isolate;overflow:hidden;padding:clamp(24px,3vw,52px);background:#f4eee5;color:#634635;border:1px solid #e6dbcd;border-radius:12px;display:flex;flex-direction:column;align-items:start}
         .home-entries>a+a{background:#e3eee8;color:#254e40;border-color:#d1e2d9}
@@ -2994,8 +2994,17 @@ class PlanningApplication(RotationViews):
 
     def page(self, title: str, content: str, user: dict | None) -> str:
         body_class = "app-body" if user else "login-body"
+        heading_css = """
+        .main :is(.overview,.page-heading,.hero) h1{
+          color:#203e35;font-family:inherit;font-size:clamp(26px,2.6vw,32px);
+          font-weight:700;line-height:1.25;letter-spacing:.06em
+        }
+        .main :is(.panel,.system-rule-section,.home-caption) h2{
+          font-family:inherit;font-weight:700;line-height:1.35;letter-spacing:.025em
+        }
+        """
         price_display_css = ".pricing-table .price-cell .final-price{display:block;font-size:30px;line-height:1.1}.pricing-table .price-cell .calculated-price{display:block;margin-top:5px;font-size:12px;color:var(--muted)}.pricing-excel-toolbar-only>a{grid-column:3}"
-        return f"<!doctype html><html lang='zh-CN'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>{html.escape(title)}</title><style>{self.css()}</style><style>{price_display_css}</style></head><body class='{body_class}'>{content}</body></html>"
+        return f"<!doctype html><html lang='zh-CN'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>{html.escape(title)}</title><style>{self.css()}</style><style>{price_display_css}{heading_css}</style></head><body class='{body_class}'>{content}</body></html>"
 
     def shell(self, title: str, content: str, user: dict, current: str) -> str:
         nav_items = [("dashboard", "/dashboard", "企划总览"), ("category-planning", "/category-planning", "商品企划"), ("workbench", "/workbench", "上新审核"), ("rules", "/rules", "商品规则"), ("system-rules", "/system-rules", "系统规则")]
