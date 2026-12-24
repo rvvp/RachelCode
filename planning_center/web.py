@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import cgi
 import html
 import io
@@ -25,7 +26,7 @@ from catalog_backend.uploads import detect_image_content_type
 from planning_center.rotation_web import RotationViews
 
 SESSIONS: dict[str, int] = {}
-LOGIN_SKETCH = Path(__file__).with_name("login_dancer.svg").read_text(encoding="utf-8")
+LOGIN_COVER = base64.b64encode(Path(__file__).with_name("login_cover.webp").read_bytes()).decode("ascii")
 
 DRESS_SKETCH = """
             <svg aria-hidden="true" viewBox="0 0 200 220" stroke="currentColor" fill="none" stroke-width="1.6" stroke-linejoin="round">
@@ -1675,12 +1676,14 @@ class PlanningApplication(RotationViews):
         content = """
         <style>
         body.login-body:has(.signin){background:linear-gradient(115deg,#f8f5ef,#edf4ef);padding:24px;grid-template-columns:minmax(0,1fr)}
-        .signin{display:grid;grid-template-columns:1fr 1fr;width:min(920px,100%);background:white;
+        .signin{display:grid;grid-template-columns:1.15fr 1fr;width:min(980px,100%);
+          background:linear-gradient(110deg,#f2e9dd 0%,#f8f5ee 52%,#eff4ee 100%);
           border-radius:16px;overflow:hidden;box-shadow:0 16px 60px #284a3712;border:1px solid #dedfd5}
-        .signin .identity{background:#f4eee5;color:#634635;display:grid;justify-items:center;align-content:center;padding:44px 18px}
-        .signin .identity{position:relative;overflow:hidden;align-content:start;justify-items:start;padding:46px 42px 0;min-height:510px}
-        .signin .identity svg{position:absolute;width:70%;right:3%;bottom:1%;transform:rotate(16deg)}
-        .signin .identity h1,.signin .identity small{position:relative;z-index:1}
+        .signin .identity{position:relative;isolation:isolate;overflow:hidden;display:grid;
+          align-content:start;justify-items:start;padding:48px 44px;min-height:530px;
+          color:#634635}
+        .signin .identity img{position:absolute;z-index:-1;width:86%;height:71%;right:5%;bottom:5%;
+          object-fit:contain;mix-blend-mode:multiply}
         .signin h1{margin:0;font-size:32px;letter-spacing:.09em;color:inherit}
         .signin .identity small{font:12px Georgia,serif;letter-spacing:.18em}
         .signin .identity p{margin:18px 0 0;font-size:13px;letter-spacing:.1em}
@@ -1688,7 +1691,7 @@ class PlanningApplication(RotationViews):
         .signin h2{margin:0 0 6px;font-size:26px;color:#203e35}
         .signin label{display:grid;gap:8px;color:#344f43;font-size:14px;font-weight:600;min-width:0}
         .signin input,.signin button{width:100%;min-width:0;height:46px;border-radius:7px;font-size:16px}
-        .signin input{padding:0 14px;border:1px solid #cbd8d0;background:#fcfdfc;font-weight:400}
+        .signin input{padding:0 14px;border:1px solid #cbd8d0;background:#fffdf8c9;font-weight:400}
         .signin input:focus{outline:3px solid #e3eee8;border-color:#315447}
         .signin button{margin-top:6px;font-weight:600;background:#315447;color:white}
         .signin button:hover{background:#203e35}
@@ -1698,7 +1701,7 @@ class PlanningApplication(RotationViews):
           .signin{grid-template-columns:100%;max-width:430px}
           .signin .identity{position:relative;justify-items:start;padding:28px 22px}
           .signin .identity{min-height:0}
-          .signin .identity svg{width:24%;right:2%;top:52%;bottom:auto;transform:translateY(-50%) rotate(16deg)}
+          .signin .identity img{width:24%;height:82%;right:4%;top:9%;bottom:auto}
           .signin .identity p{display:none}.signin h1{font-size:23px}
           .signin .identity small{font-size:10px;letter-spacing:.09em}
           .signin form{padding:28px 22px;gap:18px}.signin h2{font-size:21px}
@@ -1706,7 +1709,7 @@ class PlanningApplication(RotationViews):
         </style>""" + f"""
         <main class="signin"><div class="identity">
           <h1>商品企划中心</h1><small>MERCHANDISE PLANNING</small>
-          {LOGIN_SKETCH}<p>商品企划　·　上新审核</p>
+          <img src="data:image/webp;base64,{LOGIN_COVER}" alt="" width="1024" height="1024"><p>商品企划　·　商品内部流程</p>
         </div>
         <form method="post" action="/login">
           <h2>账号登录</h2>

@@ -6,8 +6,9 @@
   "database_migration": false,
   "reviewed_paths": [
     "deploy/release-plan.json",
+    "planning_center/login_cover.webp",
     "planning_center/login_dancer.svg",
     "planning_center/web.py"
   ],
-  "reason": "Compose the sign-in panel with a locally bundled CC0 fashion illustration."
+  "reason": "Use the supplied cover image on the Planning sign-in page."
 }
