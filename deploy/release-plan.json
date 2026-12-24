@@ -1,14 +1,12 @@
 {
   "schema": 1,
   "application": "planning",
-  "base_commit": "3b0891c52dd2d55c3cec50d9715416c7b08cd3d2",
-  "repository_base_commit": "3b0891c52dd2d55c3cec50d9715416c7b08cd3d2",
+  "base_commit": "7b110594b43670c3d6c7c477b277515c8fbc4b6e",
+  "repository_base_commit": "7b110594b43670c3d6c7c477b277515c8fbc4b6e",
   "database_migration": false,
   "reviewed_paths": [
     "deploy/release-plan.json",
-    "planning_center/login_cover.webp",
-    "planning_center/login_dancer.svg",
-    "planning_center/web.py"
+    "planning_center/login_cover.webp"
   ],
-  "reason": "Use the supplied cover image on the Planning sign-in page."
+  "reason": "Use the approved transparent cover artwork on the Planning sign-in page."
 }
