@@ -1722,7 +1722,7 @@ class PlanningApplication(RotationViews):
 
     def render_dashboard(self, user: dict) -> str:
         counts = db.dashboard_counts(self.db_path)
-        pending = counts["pending"]
+        initial_review_count = len(self.workbench_entries(status="suggested"))
         confirmed = counts["confirmed"]
         published = counts["published"]
         content = """
@@ -1742,13 +1742,13 @@ class PlanningApplication(RotationViews):
         .home-entries span{margin-top:auto;background:#315447;color:white;padding:11px 18px;border-radius:6px;font-weight:600}
         .home-entries span:after,.home-counts span:after{content:"→";margin-left:20px}
         .home-entries>a:hover span{background:#183a2d}
-        .home-caption{display:flex;align-items:center;justify-content:space-between;margin:38px 0 16px}
-        .home-caption h2{font-size:21px}.home-caption a{color:#315447;font-weight:600}
+        .home-caption{margin:38px 0 16px}
+        .home-caption h2{font-size:21px}
         .home-counts{grid-template-columns:repeat(3,minmax(0,1fr));background:white;border:1px solid #dae3db;border-radius:12px;padding:24px 0;gap:0}
         .home-counts a{padding:0 32px;color:inherit}.home-counts a+a{border-left:1px solid #dae3db}
         .home-counts span{display:flex;justify-content:space-between;font-weight:600}
         .home-counts strong{display:block;font-size:34px;margin-top:10px;font-variant-numeric:tabular-nums}
-        .home-counts a:hover,.home-caption a:hover{color:#a44a23}
+        .home-counts a:hover{color:#a44a23}
         @media(max-width:900px){.home-entries{grid-template-columns:1fr;gap:14px}.home-entries p{margin-bottom:18px}}
         @media(max-width:640px){.home-counts a{padding:0 4px;text-align:center}.home-counts span{display:block;font-size:13px}.home-counts span:after{content:none}.home-counts strong{font-size:24px}.home-entries small{letter-spacing:.05em}.home-caption h2{font-size:18px}}
         </style>
@@ -1771,9 +1771,9 @@ class PlanningApplication(RotationViews):
           </a>
         </section>
         """ + f"""
-        <div class="home-caption"><h2>上新审核概况</h2><a href='/category-planning?view=tracking'>查看执行追踪 →</a></div>
+        <div class="home-caption"><h2>上新审核概况</h2></div>
         <section class="home-counts" aria-label="上新审核概况">
-          <a href='/workbench'><span>待定价商品</span><strong>{pending:,}</strong></a>
+          <a href='/workbench?status=suggested'><span>待初审</span><strong>{initial_review_count:,}</strong></a>
           <a href='/workbench?status=confirmed'><span>待回传</span><strong>{confirmed:,}</strong></a>
           <a href='/workbench?status=published'><span>已回传</span><strong>{published:,}</strong></a>
         </section></div>

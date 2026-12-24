@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "application": "planning",
-  "base_commit": "d230051ecdb1fd4b27a0da459c5ce2cfad18313d",
-  "repository_base_commit": "d230051ecdb1fd4b27a0da459c5ce2cfad18313d",
+  "base_commit": "e64a835ffb40ead392244502bb36f45878403efc",
+  "repository_base_commit": "e64a835ffb40ead392244502bb36f45878403efc",
   "database_migration": false,
   "reviewed_paths": [
     "deploy/release-plan.json",
     "planning_center/web.py"
   ],
-  "reason": "Add the approved low-contrast watermark at the bottom of Planning Center pages."
+  "reason": "Link the dashboard initial-review count to its workbench filter and remove the unrelated execution tracking shortcut."
 }
