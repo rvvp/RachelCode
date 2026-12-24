@@ -1,13 +1,12 @@
 {
   "schema": 1,
   "application": "planning",
-  "base_commit": "bd6f445aa9616083c22dda457aeac8826b8d9cba",
-  "repository_base_commit": "bd6f445aa9616083c22dda457aeac8826b8d9cba",
+  "base_commit": "d230051ecdb1fd4b27a0da459c5ce2cfad18313d",
+  "repository_base_commit": "d230051ecdb1fd4b27a0da459c5ce2cfad18313d",
   "database_migration": false,
   "reviewed_paths": [
     "deploy/release-plan.json",
-    "planning_center/merchandise_web.py",
     "planning_center/web.py"
   ],
-  "reason": "Unify page and card typography across the Planning Center."
+  "reason": "Add the approved low-contrast watermark at the bottom of Planning Center pages."
 }

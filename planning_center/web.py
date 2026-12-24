@@ -2994,6 +2994,18 @@ class PlanningApplication(RotationViews):
 
     def page(self, title: str, content: str, user: dict | None) -> str:
         body_class = "app-body" if user else "login-body"
+        watermark_css = """
+        body.app-body{min-height:100vh;display:flex;flex-direction:column}
+        body.app-body > .app-shell{min-height:0;flex:1 0 auto}
+        body.login-body:has(.signin){grid-template-rows:1fr auto;padding-bottom:0}
+        .planning-watermark{
+          color:rgba(49,84,71,.028);text-align:center;
+          font-family:"STXingkaiSC-Light","行楷-简 细体","STXingkai","FZXingKai-S04S","KaiTi","STKaiti",serif;
+          font-size:clamp(16px,2.4vw,30px);font-weight:400;line-height:1.2;
+          width:100%;padding:0 12px 4px;
+          pointer-events:none;user-select:none
+        }
+        """
         heading_css = """
         .main :is(.overview,.page-heading,.hero) h1{
           color:#203e35;font-family:inherit;font-size:clamp(26px,2.6vw,32px);
@@ -3004,7 +3016,7 @@ class PlanningApplication(RotationViews):
         }
         """
         price_display_css = ".pricing-table .price-cell .final-price{display:block;font-size:30px;line-height:1.1}.pricing-table .price-cell .calculated-price{display:block;margin-top:5px;font-size:12px;color:var(--muted)}.pricing-excel-toolbar-only>a{grid-column:3}"
-        return f"<!doctype html><html lang='zh-CN'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>{html.escape(title)}</title><style>{self.css()}</style><style>{price_display_css}{heading_css}</style></head><body class='{body_class}'>{content}</body></html>"
+        return f"<!doctype html><html lang='zh-CN'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>{html.escape(title)}</title><style>{self.css()}</style><style>{price_display_css}{heading_css}{watermark_css}</style></head><body class='{body_class}'>{content}<div class='planning-watermark' aria-hidden='true'>远山含黛色，玲珑晓楼阁</div></body></html>"
 
     def shell(self, title: str, content: str, user: dict, current: str) -> str:
         nav_items = [("dashboard", "/dashboard", "企划总览"), ("category-planning", "/category-planning", "商品企划"), ("workbench", "/workbench", "上新审核"), ("rules", "/rules", "商品规则"), ("system-rules", "/system-rules", "系统规则")]
