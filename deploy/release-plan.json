@@ -6,7 +6,8 @@
   "database_migration": false,
   "reviewed_paths": [
     "deploy/release-plan.json",
-    "planning_center/web.py"
+    "planning_center/web.py",
+    "tests/test_planning.py"
   ],
   "reason": "Link the dashboard initial-review count to its workbench filter and remove the unrelated execution tracking shortcut."
 }
