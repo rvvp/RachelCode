@@ -1,13 +1,15 @@
 {
   "schema": 1,
   "application": "planning",
-  "base_commit": "e64a835ffb40ead392244502bb36f45878403efc",
-  "repository_base_commit": "e64a835ffb40ead392244502bb36f45878403efc",
+  "base_commit": "5e32e6230c84fab005413f6eeeb7f7f75dfa5ddc",
+  "repository_base_commit": "5e32e6230c84fab005413f6eeeb7f7f75dfa5ddc",
   "database_migration": false,
   "reviewed_paths": [
     "deploy/release-plan.json",
-    "planning_center/web.py",
-    "tests/test_planning.py"
+    "planning_center/merchandise.py",
+    "planning_center/merchandise_excel.py",
+    "planning_center/merchandise_web.py",
+    "planning_center/test_merchandise.py"
   ],
-  "reason": "Link the dashboard initial-review count to its workbench filter and remove the unrelated execution tracking shortcut."
+  "reason": "Add per-category Tmall and Vipshop channel counts to merchandise execution tracking and its editable Excel export."
 }

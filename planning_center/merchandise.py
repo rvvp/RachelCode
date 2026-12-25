@@ -212,7 +212,7 @@ def band_counts(rows, field, limits):
 def execution_rows(pricing_path, season=""):
     with closing(_readonly_connection(pricing_path)) as connection:
         return connection.execute(
-            """SELECT sp.season_year, sp.style_code, pr.status, pr.category, pr.cost, pr.launch_price
+            """SELECT sp.season_year, sp.style_code, pr.status, pr.category, pr.channel, pr.cost, pr.launch_price
                FROM source_products sp JOIN pricing_records pr ON pr.id = (
                    SELECT id FROM pricing_records WHERE source_product_id = sp.id
                    ORDER BY created_at DESC, id DESC LIMIT 1
@@ -256,6 +256,10 @@ def category_progress(db_path, season_year, pricing_db_path=None):
             "completion_basis": "款数" if has_style_plan else "款色数",
             "planned_basis": planned, "completed_basis": completed,
             "completion_rate": (completed / planned) if planned else None,
+            "channel_distribution": [
+                sum(1 for row in rows if row["channel"] in {"天猫", "天猫官", "天猫奥", "同款"}),
+                sum(1 for row in rows if row["channel"] in {"唯品", "同款"}),
+            ],
             "cost_distribution": band_counts(rows, "cost", COST_LIMITS),
             "launch_distribution": band_counts(rows, "launch_price", LAUNCH_LIMITS),
         })

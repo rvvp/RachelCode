@@ -177,10 +177,11 @@ def build_tracking(result):
     sheet.title = "执行追踪"
     sheet.freeze_panes = "C3"
     sheet.append([result["season_year"] + " · 执行追踪"] + [None] * 6 +
-                 ["成本价格带（款色数）"] + [None] * 4 + ["上新价格带（款色数 / 本品类占比）"])
-    for span in ("A1:G1", "H1:L1", "M1:V1"):
+                 ["渠道划分（款色数）"] + [None] + ["成本价格带（款色数）"] + [None] * 4 +
+                 ["上新价格带（款色数 / 本品类占比）"])
+    for span in ("A1:G1", "H1:I1", "J1:N1", "O1:X1"):
         sheet.merge_cells(span)
-    sheet.append(["一级品类", "二级品类", "计划款数", "实际款数", "计划款色数", "实际款色数", "款色完成率"]
+    sheet.append(["一级品类", "二级品类", "计划款数", "实际款数", "计划款色数", "实际款色数", "款色完成率", "天猫", "唯品"]
                  + band_labels(COST_LIMITS)
                  + [label + suffix for label in band_labels(LAUNCH_LIMITS) for suffix in ("款色数", "占比")])
     actual = planned = 0
@@ -192,13 +193,13 @@ def build_tracking(result):
         total = sum(item["launch_distribution"])
         sheet.append([item["primary_category"], item["category_name"], item["planned_styles"],
                       item["actual_styles"], target, count, count / target if target else None]
-                     + item["cost_distribution"]
+                     + item["channel_distribution"] + item["cost_distribution"]
                      + [v for n in item["launch_distribution"] for v in (n, n / total if total else 0)])
         for cell in sheet[sheet.max_row][:2]:
             cell.data_type = "s"
-    sheet.auto_filter.ref = f"A2:V{sheet.max_row}"
+    sheet.auto_filter.ref = f"A2:X{sheet.max_row}"
     sheet.append(["总进度", None, None, None, planned, actual, actual / planned if planned else None])
-    for i in range(1, 23):
+    for i in range(1, 25):
         sheet.column_dimensions[col(i)].width = 22 if i <= 2 else 19
     for row in sheet:
         for cell in row:
@@ -206,7 +207,7 @@ def build_tracking(result):
             if cell.row <= 2 or cell.row == sheet.max_row:
                 cell.fill = PatternFill("solid", fgColor="684936" if cell.row == 1 else "EADAC8")
                 cell.font = Font(bold=True, color="FFFFFF" if cell.row == 1 else "462E20")
-            if cell.row > 2 and cell.column in (7, 14, 16, 18, 20, 22):
+            if cell.row > 2 and cell.column in (7, 16, 18, 20, 22, 24):
                 cell.number_format = "0.0%" if cell.column == 7 else "0%"
     output = io.BytesIO()
     book.save(output)

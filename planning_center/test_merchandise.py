@@ -184,7 +184,7 @@ class PlanTests(unittest.TestCase):
         with sqlite3.connect(audit) as db:
             db.executescript("""
                 CREATE TABLE source_products(id,style_code,season_year);
-                CREATE TABLE pricing_records(id,source_product_id,created_at,status,category,cost,launch_price);
+                CREATE TABLE pricing_records(id,source_product_id,created_at,status,category,channel,cost,launch_price);
                 CREATE TABLE price_bands(id,sort_order,enabled,label,lower_bound,upper_bound);
                 INSERT INTO price_bands VALUES(1,1,1,'低',NULL,300),(2,2,1,'高',300,NULL);
                 INSERT INTO source_products VALUES(1,'ABC','2027春夏'),(2,'ABC','2027春夏'),
@@ -192,7 +192,8 @@ class PlanTests(unittest.TestCase):
             """)
             for i,status in enumerate(['review_pending','confirmed','published','published','review_pending','suggested'],1):
                 price = 299 if i == 1 else 599
-                db.execute("INSERT INTO pricing_records VALUES(?,?,?,?,'连衣裙',150,?)",(i,min(i,5),i,status,price))
+                channel = {1:"天猫官",2:"唯品",3:"同款",4:"天猫奥",5:"唯品",6:"天猫"}[i]
+                db.execute("INSERT INTO pricing_records VALUES(?,?,?,?,'连衣裙',?,150,?)",(i,min(i,5),i,status,channel,price))
         for rev,styles,count in [(0,None,3),(1,5,2)]:
             service.save_revision(self.db,self.season,rev,"test",items=[dict(self.item,planned_styles=styles)])
             row = service.category_progress(self.db,self.season,audit)["progress"][0]
@@ -201,22 +202,25 @@ class PlanTests(unittest.TestCase):
             self.assertEqual(row["completion_rate"],count/(styles or 10))
             self.assertEqual(row["cost_distribution"],[3,0,0,0,0])
             self.assertEqual(row["launch_distribution"],[1,0,2,0,0])
+            self.assertEqual(row["channel_distribution"],[2,2])
 
         from types import SimpleNamespace
         from planning_center.merchandise_web import _tracking_view
         page = _tracking_view(SimpleNamespace(db_path=audit), {}, {}, self.db)
-        self.assertEqual(page.count("scope='colgroup'"), 2)
+        self.assertEqual(page.count("scope='colgroup'"), 3)
         self.assertIn('name="season" onchange="this.form.submit()"', page)
         self.assertIn('class="tracking-actions"', page)
         self.assertIn("tracking.xlsx?season=", page)
-        self.assertEqual(page.count("<td>"), 16)
+        self.assertEqual(page.count("<td>"), 18)
+        self.assertIn("渠道划分（款色数）", page)
         self.assertIn("1201以上",page)
         self.assertIn("<small class='band-share'> / 33%</small>", page)
         self.assertIn("<small class='band-share'> / 67%</small>", page)
         report = excel.build_tracking(service.category_progress(self.db, self.season, audit))
         sheet = load_workbook(io.BytesIO(report)).active
-        self.assertAlmostEqual(sheet["N3"].value, 1/3)
-        self.assertAlmostEqual(sheet["R3"].value, 2/3)
+        self.assertEqual((sheet["H3"].value, sheet["I3"].value), (2,2))
+        self.assertAlmostEqual(sheet["P3"].value, 1/3)
+        self.assertAlmostEqual(sheet["T3"].value, 2/3)
         self.assertFalse(sheet.protection.sheet)
         self.assertIn("上新价格带比例为各价格带款色数占本品类上新价格带款色总数", page)
         self.assertIn("完成进度(款色数)", page)
