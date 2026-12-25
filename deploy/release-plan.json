@@ -1,14 +1,15 @@
 {
   "schema": 1,
   "application": "planning",
-  "base_commit": "db4537794b0ccd99c058caafe17a8d181bf50e24",
-  "repository_base_commit": "db4537794b0ccd99c058caafe17a8d181bf50e24",
+  "base_commit": "48a894a74c0c58280dc6d762a9547a6f8f9000f5",
+  "repository_base_commit": "48a894a74c0c58280dc6d762a9547a6f8f9000f5",
   "database_migration": false,
   "reviewed_paths": [
     "deploy/release-plan.json",
-    "planning_center/merchandise_excel.py",
-    "planning_center/merchandise_web.py",
-    "planning_center/test_merchandise.py"
+    "planning_center/strategy.py",
+    "planning_center/strategies_web.py",
+    "planning_center/web.py",
+    "planning_center/test_strategy.py"
   ],
-  "reason": "Fix execution tracking channel subheaders, align grouped header colors, and sum all count columns in the total row."
+  "reason": "Add an admin-only independent strategy notebook with flexible notes, optional tasks, validity scope and history."
 }

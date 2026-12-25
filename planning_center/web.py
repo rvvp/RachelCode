@@ -83,6 +83,9 @@ class PlanningApplication(RotationViews):
                 return self.handle_logout(environ, start_response)
             if not user:
                 return self.redirect(start_response, "/login")
+            if path == "/strategies" or path.startswith("/strategies/"):
+                from planning_center.strategies_web import handle_strategy_request
+                return handle_strategy_request(self, environ, start_response, user, query, path, method)
             if path == "/rotation" or path.startswith("/rotation/"):
                 return self.handle_rotation(environ, start_response, user, path, method, parsed_query)
             if path == "/profile/password":
@@ -3022,6 +3025,7 @@ class PlanningApplication(RotationViews):
         nav_items = [("dashboard", "/dashboard", "企划总览"), ("category-planning", "/category-planning", "商品企划"), ("workbench", "/workbench", "上新审核"), ("rules", "/rules", "商品规则"), ("system-rules", "/system-rules", "系统规则")]
         nav_items.insert(3, ("rotation", "/rotation", "货品轮转"))
         if user.get("role") == "admin":
+            nav_items.insert(2, ("strategies", "/strategies", "商品策略"))
             nav_items.append(("accounts", "/accounts", "账号管理"))
         nav_items.append(("settings", "/settings", "连接设置"))
         nav = ''.join(f"<a class='{'active' if current == key else ''}' href='{href}'>{label}</a>" for key, href, label in nav_items)
