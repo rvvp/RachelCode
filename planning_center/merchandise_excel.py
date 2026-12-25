@@ -184,12 +184,20 @@ def build_tracking(result):
     sheet.append(["一级品类", "二级品类", "计划款数", "实际款数", "计划款色数", "实际款色数", "款色完成率", "天猫", "唯品"]
                  + band_labels(COST_LIMITS)
                  + [label + suffix for label in band_labels(LAUNCH_LIMITS) for suffix in ("款色数", "占比")])
-    actual = planned = 0
+    actual = planned = actual_styles = planned_styles = 0
+    channel_totals = [0, 0]
+    cost_totals = [0] * (len(COST_LIMITS) + 1)
+    launch_totals = [0] * (len(LAUNCH_LIMITS) + 1)
     for item in result["progress"]:
         target = item["planned_colors_tmall"] + item["planned_colors_vip"]
         count = item["actual_colors"]
         actual += count
         planned += target
+        actual_styles += item["actual_styles"]
+        planned_styles += int(item["planned_styles"] or 0)
+        channel_totals = [total + value for total, value in zip(channel_totals, item["channel_distribution"])]
+        cost_totals = [total + value for total, value in zip(cost_totals, item["cost_distribution"])]
+        launch_totals = [total + value for total, value in zip(launch_totals, item["launch_distribution"])]
         total = sum(item["launch_distribution"])
         sheet.append([item["primary_category"], item["category_name"], item["planned_styles"],
                       item["actual_styles"], target, count, count / target if target else None]
@@ -198,7 +206,12 @@ def build_tracking(result):
         for cell in sheet[sheet.max_row][:2]:
             cell.data_type = "s"
     sheet.auto_filter.ref = f"A2:X{sheet.max_row}"
-    sheet.append(["总进度", None, None, None, planned, actual, actual / planned if planned else None])
+    launch_total = sum(launch_totals)
+    sheet.append(["总进度", None, planned_styles, actual_styles, planned, actual,
+                  actual / planned if planned else None]
+                 + channel_totals + cost_totals
+                 + [value for count in launch_totals
+                    for value in (count, count / launch_total if launch_total else 0)])
     for i in range(1, 25):
         sheet.column_dimensions[col(i)].width = 22 if i <= 2 else 19
     for row in sheet:

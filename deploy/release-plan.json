@@ -1,15 +1,14 @@
 {
   "schema": 1,
   "application": "planning",
-  "base_commit": "5e32e6230c84fab005413f6eeeb7f7f75dfa5ddc",
-  "repository_base_commit": "5e32e6230c84fab005413f6eeeb7f7f75dfa5ddc",
+  "base_commit": "db4537794b0ccd99c058caafe17a8d181bf50e24",
+  "repository_base_commit": "db4537794b0ccd99c058caafe17a8d181bf50e24",
   "database_migration": false,
   "reviewed_paths": [
     "deploy/release-plan.json",
-    "planning_center/merchandise.py",
     "planning_center/merchandise_excel.py",
     "planning_center/merchandise_web.py",
     "planning_center/test_merchandise.py"
   ],
-  "reason": "Add per-category Tmall and Vipshop channel counts to merchandise execution tracking and its editable Excel export."
+  "reason": "Fix execution tracking channel subheaders, align grouped header colors, and sum all count columns in the total row."
 }

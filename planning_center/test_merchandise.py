@@ -213,6 +213,8 @@ class PlanTests(unittest.TestCase):
         self.assertIn("tracking.xlsx?season=", page)
         self.assertEqual(page.count("<td>"), 18)
         self.assertIn("渠道划分（款色数）", page)
+        self.assertLess(page.index("天猫</th>"), page.index("唯品</th>"))
+        self.assertLess(page.index("唯品</th>"), page.index("150以下</th>"))
         self.assertIn("1201以上",page)
         self.assertIn("<small class='band-share'> / 33%</small>", page)
         self.assertIn("<small class='band-share'> / 67%</small>", page)
@@ -227,6 +229,17 @@ class PlanTests(unittest.TestCase):
         self.assertIn("二级品类", page)
         self.assertIn("<td>3 / 10</td>", page)
         self.assertIn("款数完成率 40.0%", page)
+        self.assertIn("<th>3 / 10</th><th>30.0%</th><th>2</th><th>3</th>", page)
+        self.assertIn("<th>2</th><th>2</th><th>3</th><th>0</th><th>0</th><th>0</th>", page)
+        self.assertIn("<th>1<small class='band-share'> / 33%</small></th>", page)
+        self.assertIn("<th>2<small class='band-share'> / 67%</small></th>", page)
+        self.assertEqual((sheet["C4"].value, sheet["D4"].value, sheet["E4"].value,
+                          sheet["F4"].value, sheet["H4"].value, sheet["I4"].value),
+                         (5, 2, 10, 3, 2, 2))
+        self.assertEqual([sheet.cell(4, col).value for col in range(10, 15)], [3, 0, 0, 0, 0])
+        self.assertEqual([sheet.cell(4, col).value for col in (15, 17, 19, 21, 23)], [1, 0, 2, 0, 0])
+        self.assertAlmostEqual(sheet["P4"].value, 1 / 3)
+        self.assertAlmostEqual(sheet["T4"].value, 2 / 3)
         other = dict(self.item, primary_category="外套", category_name="女式外套",
                      planned_colors_tmall=30, planned_colors_vip=0)
         service.save_revision(self.db,self.season,2,"test",items=[self.item,other])

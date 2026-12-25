@@ -349,12 +349,20 @@ def _tracking_view(app, user, query, store):
     footer = ""
     if result and result["progress"]:
         picker = f"""<div class="tracking-actions">{picker}<a class="button" href="/category-planning/tracking.xlsx?season={quote(season)}">导出Excel</a></div>"""
-        completed = planned = 0
+        completed = planned = actual_styles = actual_colors = 0
+        channel_totals = [0, 0]
+        cost_totals = [0] * len(service.COST_LIMITS + (float("inf"),))
+        launch_totals = [0] * len(service.LAUNCH_LIMITS + (float("inf"),))
         for item in result["progress"]:
             target = item["planned_colors_tmall"] + item["planned_colors_vip"]
             actual = item["actual_colors"]
             planned += target
             completed += actual
+            actual_styles += item["actual_styles"]
+            actual_colors += actual
+            channel_totals = [total + value for total, value in zip(channel_totals, item["channel_distribution"])]
+            cost_totals = [total + value for total, value in zip(cost_totals, item["cost_distribution"])]
+            launch_totals = [total + value for total, value in zip(launch_totals, item["launch_distribution"])]
             progress = f"{actual:,} / {target:,}"
             rate = f"{actual/target:.1%}" if target else "—"
             styles = f"{item['actual_styles']:,}"
@@ -370,10 +378,20 @@ def _tracking_view(app, user, query, store):
             )
             rows.append(f"<tr><td>{_esc(item['primary_category'])}</td><td><strong>{_esc(item['category_name'])}</strong></td><td>{progress}</td><td>{rate}</td><td>{styles}</td><td>{item['actual_colors']:,}</td>{channel_cells}{cost_cells}{launch_cells}</tr>")
         total_rate = f"{completed/planned:.1%}" if planned else "—"
+        launch_total = sum(launch_totals)
+        channel_footer = "".join(f"<th>{count:,}</th>" for count in channel_totals)
+        cost_footer = "".join(f"<th>{count:,}</th>" for count in cost_totals)
+        launch_footer = "".join(
+            f"<th>{count:,}<small class='band-share'> / {count / launch_total:.0%}</small></th>"
+            if launch_total else f"<th>{count:,}<small class='band-share'> / 0%</small></th>"
+            for count in launch_totals
+        )
         footer = f"""<tfoot><tr><th scope="row" colspan="2">总进度</th>
-          <th>{completed:,} / {planned:,}</th><th>{total_rate}</th><th colspan="19"></th></tr></tfoot>"""
+          <th>{completed:,} / {planned:,}</th><th>{total_rate}</th><th>{actual_styles:,}</th><th>{actual_colors:,}</th>
+          {channel_footer}{cost_footer}{launch_footer}</tr></tfoot>"""
     labels = "".join(f"<th scope='col'>{label}</th>" for limits in (service.COST_LIMITS,service.LAUNCH_LIMITS)
                      for label in service.band_labels(limits))
+    channel_labels = "<th scope='col'>天猫</th><th scope='col'>唯品</th>"
     fixed = "".join(f"<th rowspan='2' scope='col'>{name}</th>" for name in
                     ("一级品类","二级品类","完成进度(款色数)","完成率","实际款数","实际款色数"))
     body = "".join(rows) or "<tr><td colspan='23' class='empty'>保存品类企划和上新计划后，即可查看执行进度。</td></tr>"
@@ -384,15 +402,18 @@ def _tracking_view(app, user, query, store):
       .progress-grid .band-share{{font-size:12px;color:var(--muted);font-weight:400}}
       .progress-grid tfoot tr th{{background:#dcece3;color:#174b38;font-weight:700;border-top:2px solid #97b6a5}}
       .progress-grid thead th{{background:#edf4ef;color:#254638}}
-      .progress-grid thead tr:first-child th:last-child,.progress-grid thead tr:nth-child(2) th:nth-child(n+6){{background:#e7eff7;color:#284766}}
-      .progress-grid thead tr:first-child th:nth-last-child(3){{background:#f0ebe4;color:#684936}}
-      .progress-grid thead tr:nth-child(2) th:nth-child(-n+2){{background:#f7f2eb;color:#684936}}
+      .progress-grid thead tr:first-child th:nth-child(7),
+      .progress-grid thead tr:nth-child(2) th:nth-child(-n+2){{background:var(--linen);color:var(--deep)}}
+      .progress-grid thead tr:first-child th:nth-child(8),
+      .progress-grid thead tr:nth-child(2) th:nth-child(n+3):nth-child(-n+7){{background:var(--sand);color:#553927}}
+      .progress-grid thead tr:first-child th:nth-child(9),
+      .progress-grid thead tr:nth-child(2) th:nth-child(n+8){{background:#dcc1a6;color:#462e20}}
       .progress-grid tbody td:nth-child(7),.progress-grid tbody td:nth-child(9),.progress-grid tbody td:nth-child(14){{border-left:1px solid var(--line)}}
       .progress-grid tr:first-child th:first-child,.progress-grid tbody td:first-child{{position:sticky;left:0;z-index:1;background:#f4f7f5}}
       </style>
       <div class='table-wrap'><table class='merchandise-table progress-grid'><thead><tr>{fixed}
       <th colspan='2' scope='colgroup'>渠道划分（款色数）</th><th colspan='5' scope='colgroup'>成本价格带（款色数）</th><th colspan='5' scope='colgroup'>上新价格带（款色数）</th>
-      </tr><tr>{labels}</tr></thead><tbody>{body}</tbody>{footer}</table></div></section>"""
+      </tr><tr>{channel_labels}{labels}</tr></thead><tbody>{body}</tbody>{footer}</table></div></section>"""
 
 
 WORKSPACE_THEME = """<style>
@@ -435,11 +456,13 @@ WORKSPACE_THEME = """<style>
 .merch-workspace .season-grid thead tr:first-child th,
 .merch-workspace .progress-grid thead tr:first-child th{background:var(--linen);color:var(--deep)}
 .merch-workspace .season-grid thead tr:first-child th:nth-last-child(3),
-.merch-workspace .progress-grid thead tr:first-child th:nth-last-child(2),
-.merch-workspace .progress-grid thead tr:nth-child(2) th:nth-child(-n+5){background:var(--sand);color:#553927}
+.merch-workspace .progress-grid thead tr:first-child th:nth-child(8),
+.merch-workspace .progress-grid thead tr:nth-child(2) th:nth-child(n+3):nth-child(-n+7){background:var(--sand);color:#553927}
 .merch-workspace .season-grid thead tr:first-child th:nth-last-child(2),
-.merch-workspace .progress-grid thead tr:first-child th:last-child,
-.merch-workspace .progress-grid thead tr:nth-child(2) th:nth-child(n+6){background:#dcc1a6;color:#462e20}
+.merch-workspace .progress-grid thead tr:first-child th:nth-child(9),
+.merch-workspace .progress-grid thead tr:nth-child(2) th:nth-child(n+8){background:#dcc1a6;color:#462e20}
+.merch-workspace .progress-grid thead tr:first-child th:nth-child(7),
+.merch-workspace .progress-grid thead tr:nth-child(2) th:nth-child(-n+2){background:var(--linen);color:var(--deep)}
 .merch-workspace .season-grid thead tr:nth-child(2) th,
 .merch-workspace .season-grid thead tr:first-child th:last-child{background:var(--deep);color:white}
 .merch-workspace .season-grid thead tr:nth-child(2) th:nth-last-child(n+17):nth-last-child(-n+24){background:var(--caramel)}
